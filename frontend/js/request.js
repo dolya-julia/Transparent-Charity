@@ -5,6 +5,7 @@ const validRequestId =
     Number.isSafeInteger(requestId) && requestId > 0;
 
 let currentEvidenceHash = "";
+let currentEvidenceURI = "";
 const SCROLL_STORAGE_KEY = "request_page_scroll_y";
 
 // =========================================================
@@ -178,6 +179,37 @@ function formatEth(value) {
     } catch (err) {
         console.warn("Ошибка форматирования ETH:", err);
         return "0";
+    }
+}
+
+
+function updateFileName(input, targetId) {
+    const target = document.getElementById(targetId);
+
+    if (!target) return;
+
+    const file = input?.files?.[0];
+
+    target.textContent = file
+        ? file.name
+        : "Файл не выбран";
+
+    target.title = file ? file.name : "";
+}
+
+
+function clearFileInput(inputId, targetId) {
+    const input = document.getElementById(inputId);
+
+    if (input) {
+        input.value = "";
+    }
+
+    const target = document.getElementById(targetId);
+
+    if (target) {
+        target.textContent = "Файл не выбран";
+        target.title = "";
     }
 }
 
@@ -430,14 +462,16 @@ async function loadRequestDetails() {
         // -------------------------------------------------
 
         let meta = {
-            photoUrl: "",
-            docUrl: "",
-            fullStory: ""
+            photoUrl: ""
         };
+
+        const currentChainKey = await getChainKey();
 
         try {
             const response = await fetch(
-                `${API_URL}/requests/${requestId}`
+                `${API_URL}/requests/${requestId}?chainKey=` +
+                encodeURIComponent(currentChainKey || ""),
+                { cache: "no-store" }
             );
 
             if (response.ok) {
@@ -454,6 +488,10 @@ async function loadRequestDetails() {
                 err
             );
         }
+
+        currentEvidenceURI = String(
+            info.evidenceURI || ""
+        );
 
         currentEvidenceHash = String(
             info.evidenceHash || ""
@@ -546,27 +584,19 @@ async function loadRequestDetails() {
                 <img
                     src="${photoUrl}"
                     alt="${escapeHtml(info.animalName)}"
-                    class="details-hero-img"
-                    style="
-                        width:100%;
-                        max-height:340px;
-                        object-fit:cover;
-                        border-radius:0.75rem;
-                        margin:1rem 0;
-                    "
+                    class="details-hero-img request-photo-img"
+                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
                 >
+
+                <div
+                    class="request-photo-placeholder"
+                    style="display:none;"
+                >
+                    🐾
+                </div>
             `
             : `
-                <div
-                    class="card-img"
-                    style="
-                        border-radius:0.75rem;
-                        margin:1rem 0;
-                        text-align:center;
-                        padding:2rem;
-                        background:#f1f5f9;
-                    "
-                >
+                <div class="request-photo-placeholder">
                     🐾
                 </div>
             `;
@@ -575,7 +605,7 @@ async function loadRequestDetails() {
         // ДОКУМЕНТ ЗАЯВКИ
         // =================================================
 
-        const docUrl = safeHttpUrl(meta.docUrl);
+        const docUrl = safeHttpUrl(info.evidenceURI);
 
         const downloadDocLink = docUrl
             ? `
@@ -765,8 +795,8 @@ async function loadRequestDetails() {
 
         const requestEditBlock = canEditRequest
             ? `
-                <div class="box" style="margin-top:1rem;">
-                    <h3>✏️ Редактирование заявки</h3>
+                <details class="management-panel">
+                    <summary>✏️ Редактировать заявку</summary>
 
                     <p style="
                         font-size:0.85rem;
@@ -817,8 +847,45 @@ async function loadRequestDetails() {
                     <div class="form-group"
                          style="margin-bottom:0.75rem;">
 
+                        <label for="editRequestPhotoFile">
+                            Новое фото животного (необязательно)
+                        </label>
+
+                        <input
+                            type="file"
+                            id="editRequestPhotoFile"
+                            accept=".jpg,.jpeg,.png"
+                            onchange="updateFileName(this, 'editRequestPhotoFileName')"
+                            style="display:block;width:100%;margin-top:0.4rem;"
+                        >
+
+                        <div class="file-row">
+                            <span
+                                id="editRequestPhotoFileName"
+                                class="file-name"
+                            >
+                                Файл не выбран
+                            </span>
+
+                            <button
+                                type="button"
+                                class="btn btn-outline btn-small"
+                                onclick="clearFileInput('editRequestPhotoFile', 'editRequestPhotoFileName')"
+                            >
+                                Удалить
+                            </button>
+                        </div>
+
+                        <p class="form-hint">
+                            Если новое фото не выбрано, останется текущее.
+                        </p>
+                    </div>
+
+                    <div class="form-group"
+                         style="margin-bottom:0.75rem;">
+
                         <label for="editRequestEvidenceURI">
-                            URI документа
+                            Текущий URI документа
                         </label>
 
                         <input
@@ -826,22 +893,9 @@ async function loadRequestDetails() {
                             id="editRequestEvidenceURI"
                             value="${escapeHtml(info.evidenceURI)}"
                             class="input-field"
-                            placeholder="https://... или ipfs://..."
+                            placeholder="URI из блокчейна"
+                            readonly
                             style="width:100%;padding:0.6rem;"
-                        >
-                    </div>
-
-                    <div class="form-group"
-                         style="margin-bottom:0.75rem;">
-
-                        <label for="editRequestEvidenceFile">
-                            Новый файл документа
-                        </label>
-
-                        <input
-                            type="file"
-                            id="editRequestEvidenceFile"
-                            style="display:block;width:100%;margin-top:0.4rem;"
                         >
 
                         <p style="
@@ -849,9 +903,52 @@ async function loadRequestDetails() {
                             color:var(--text-muted);
                             margin-top:0.35rem;
                         ">
-                            При выборе нового файла его хэш будет
-                            пересчитан. Файл предварительно загрузите
-                            на сервер или IPFS и укажите новый URI.
+                            URI изменяется только при загрузке нового файла.
+                        </p>
+                    </div>
+
+                    <div class="form-group"
+                         style="margin-bottom:0.75rem;">
+
+                        <label for="editRequestEvidenceFile">
+                            Документ к заявке (замена)
+                        </label>
+
+                        <input
+                            type="file"
+                            id="editRequestEvidenceFile"
+                            accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                            onchange="updateFileName(this, 'editRequestEvidenceFileName')"
+                            style="display:block;width:100%;margin-top:0.4rem;"
+                        >
+
+                        <div class="file-row">
+                            <span
+                                id="editRequestEvidenceFileName"
+                                class="file-name"
+                            >
+                                Файл не выбран
+                            </span>
+
+                            <button
+                                type="button"
+                                class="btn btn-outline btn-small"
+                                onclick="clearFileInput('editRequestEvidenceFile', 'editRequestEvidenceFileName')"
+                            >
+                                Удалить
+                            </button>
+                        </div>
+
+                        <p class="form-hint">
+                            Прикрепите документ, подтверждающий необходимость
+                            помощи: ветеринарное заключение, результаты
+                            обследования или предварительную смету расходов.
+                        </p>
+
+                        <p class="form-hint">
+                            При выборе нового файла он будет загружен
+                            на сервер, после чего URI и Keccak-256 хэш
+                            обновятся автоматически.
                         </p>
                     </div>
 
@@ -880,7 +977,7 @@ async function loadRequestDetails() {
                     >
                         💾 Сохранить изменения заявки
                     </button>
-                </div>
+                </details>
             `
             : "";
 
@@ -892,10 +989,7 @@ async function loadRequestDetails() {
             statusNum === REQUEST_STATUS.CHANGES_REQUESTED &&
             isRequester
                 ? `
-                    <div class="box" style="
-                        margin-top:1rem;
-                        border-left:4px solid var(--primary);
-                    ">
+                    <div class="management-action">
                         <h3>📨 Повторная отправка заявки</h3>
 
                         <p style="
@@ -939,14 +1033,8 @@ async function loadRequestDetails() {
                             Поддержать эту заявку
                         </h4>
 
-                        <p style="
-                            font-size:0.83rem;
-                            color:var(--text-muted);
-                            margin-bottom:0.65rem;
-                        ">
-                            Пожертвование будет учтено отдельно
-                            от общего фонда и привязано к заявке
-                            #${requestId}.
+                        <p class="form-hint">
+                            Целевое пожертвование на заявку #${requestId}.
                         </p>
 
                         <div class="form-group">
@@ -1035,13 +1123,10 @@ async function loadRequestDetails() {
             }
 
             targetFundingBlock = `
-                <div class="box" style="
-                    margin-top:1rem;
-                    border:1px solid var(--border);
-                ">
-                    <h3 style="margin-bottom:0.75rem;">
+                <div class="box request-funding-box request-section">
+                    <h2 style="margin-bottom:0.75rem;">
                         🎯 Целевое финансирование заявки
-                    </h3>
+                    </h2>
 
                     <div style="
                         display:flex;
@@ -1144,8 +1229,8 @@ async function loadRequestDetails() {
 
         } else {
             targetFundingBlock = `
-                <div class="box" style="margin-top:1rem;">
-                    <h3>🎯 Целевое финансирование</h3>
+                <div class="box request-funding-box request-section">
+                    <h2>🎯 Целевое финансирование</h2>
 
                     <p style="
                         margin-top:0.5rem;
@@ -1176,8 +1261,8 @@ async function loadRequestDetails() {
 
         const addMilestoneBlock = canPrepareMilestones
             ? `
-                <div class="box" style="margin-top:1rem;">
-                    <h3>Добавить этап финансирования</h3>
+                <details class="management-panel">
+                    <summary>➕ Добавить этап финансирования</summary>
 
                     <p style="
                         font-size:0.85rem;
@@ -1251,7 +1336,7 @@ async function loadRequestDetails() {
                     >
                         Добавить этап
                     </button>
-                </div>
+                </details>
             `
             : "";
 
@@ -1259,218 +1344,200 @@ async function loadRequestDetails() {
         // ОСНОВНАЯ РАЗМЕТКА
         // =================================================
 
-        container.innerHTML = `
-            <div class="details-layout">
+        const descriptionText = String(
+            info.description || ""
+        ).trim();
+
+        const descriptionIsLong =
+            descriptionText.length > 320;
+
+        const descriptionPreview = descriptionIsLong
+            ? descriptionText.slice(0, 320).trimEnd() + "…"
+            : descriptionText;
+
+        const descriptionBlock = descriptionIsLong
+            ? `
+                <p class="request-description-text">${escapeHtml(descriptionPreview)}</p>
+
+                <details class="description-details">
+                    <summary>Читать полностью</summary>
+
+                    <p class="request-description-text">${escapeHtml(descriptionText)}</p>
+                </details>
+            `
+            : `
+                <p class="request-description-text">${escapeHtml(
+                    descriptionText ||
+                    "Описание отсутствует"
+                )}</p>
+            `;
+
+        const shelterName = String(
+            meta.shelterName || ""
+        ).trim();
+
+        const authorLine = shelterName
+            ? `
+                Приют / автор:
+                <strong>${escapeHtml(shelterName)}</strong>
+                · Инициатор:
+                <span class="mono">${escapeHtml(shortAddr(info.requester))}</span>
+            `
+            : `
+                Инициатор:
+                <span class="mono">${escapeHtml(shortAddr(info.requester))}</span>
+            `;
+
+        const requestDocumentBlock = `
+            <div class="request-document-card">
                 <div>
-                    <div class="box">
-                        <div class="card-title-row" style="
-                            display:flex;
-                            justify-content:space-between;
-                            align-items:center;
-                            gap:0.75rem;
-                            margin-bottom:0.75rem;
-                        ">
-                            <h1>
-                                Заявка #${requestId}:
-                                ${escapeHtml(info.animalName)}
-                            </h1>
+                    <strong>Документ к заявке</strong>
 
-                            <span
-                                class="badge ${escapeHtml(statusObj.cls)}"
-                                style="
-                                    padding:0.3rem 0.6rem;
-                                    border-radius:4px;
-                                "
-                            >
-                                ${escapeHtml(statusObj.text)}
-                            </span>
-                        </div>
+                    <p class="document-meta">
+                        ${escapeHtml(info.evidenceURI)}
+                    </p>
 
-                        <p class="mono">
-                            Инициатор:
-                            ${escapeHtml(info.requester)}
-                        </p>
-
-                        ${photoBlock}
-
-                        <h3 style="margin-top:1rem;">
-                            Описание ситуации
-                        </h3>
-
-                        <p style="
-                            margin:0.5rem 0;
-                            color:#334155;
-                            white-space:pre-wrap;
-                        ">
-                            ${escapeHtml(
-                                meta.fullStory || info.description
-                            )}
-                        </p>
-
-                        <div
-                            id="nftPassportSection"
-                            style="margin-top:1.25rem;"
-                        ></div>
-
-                        <div style="
-                            font-size:0.88rem;
-                            background:#f1f5f9;
-                            padding:0.85rem;
-                            border-radius:0.6rem;
-                            margin-top:1rem;
-                        ">
-                            <div>
-                                <strong>Документы (URI):</strong>
-                                ${escapeHtml(info.evidenceURI)}
-                            </div>
-
-                            <div class="mono" style="margin-top:0.25rem;">
-                                <strong>Хэш в блокчейне:</strong>
-                                ${escapeHtml(info.evidenceHash)}
-                            </div>
-
-                            ${downloadDocLink}
-
-                            <div style="
-                                margin-top:0.75rem;
-                                padding-top:0.6rem;
-                                border-top:1px solid #cbd5e1;
-                            ">
-                                <label style="
-                                    display:block;
-                                    font-size:0.8rem;
-                                    font-weight:600;
-                                    margin-bottom:0.25rem;
-                                ">
-                                    Проверить подлинность файла по хэшу:
-                                </label>
-
-                                <input
-                                    type="file"
-                                    id="verifyFileInput"
-                                    onchange="verifyDocumentHash()"
-                                >
-
-                                <span
-                                    id="verifyResult"
-                                    style="
-                                        font-weight:600;
-                                        font-size:0.85rem;
-                                        margin-left:0.5rem;
-                                    "
-                                ></span>
-                            </div>
-                        </div>
-                    </div>
-
-                    ${lifecycleMessage}
-
-                    ${requestEditBlock}
-
-                    ${addMilestoneBlock}
-
-                    ${resubmitBlock}
-
-                    <div class="box" style="margin-top:1rem;">
-                        <h3 style="margin-bottom:1rem;">
-                            Этапы финансирования (Milestones)
-                        </h3>
-
-                        <div id="milestonesContainer">
-                            Загрузка этапов...
-                        </div>
-                    </div>
+                    <p class="mono">
+                        Keccak-256:
+                        ${escapeHtml(info.evidenceHash)}
+                    </p>
                 </div>
 
-                <div class="request-sidebar" style="
-                    align-self:start;
-                    position:sticky;
-                    top:90px;
-                    display:flex;
-                    flex-direction:column;
-                    gap:1rem;
-                    min-width:0;
-                ">
-                    ${targetFundingBlock}
+                ${downloadDocLink}
 
-                    <div class="box">
-                        <h3>Статус заявки</h3>
+                <div>
+                    <button
+                        type="button"
+                        class="btn btn-outline"
+                        onclick="verifyDocumentHash()"
+                    >
+                        Проверить документ
+                    </button>
 
-                        <div style="
-                            display:flex;
-                            flex-direction:column;
-                            gap:0.65rem;
-                            font-size:0.92rem;
-                            margin:1rem 0;
-                        ">
-                            <div style="
-                                display:flex;
-                                justify-content:space-between;
-                                gap:1rem;
-                            ">
-                                <span>Запрошено:</span>
-                                <strong>
-                                    ${formatEth(stats.requestedAmount)} ETH
-                                </strong>
-                            </div>
+                    <span
+                        id="verifyResult"
+                        style="
+                            display:block;
+                            font-weight:600;
+                            font-size:0.85rem;
+                            margin-top:0.4rem;
+                        "
+                    ></span>
+                </div>
+            </div>
+        `;
 
-                            <div style="
-                                display:flex;
-                                justify-content:space-between;
-                                gap:1rem;
-                            ">
-                                <span>Запланировано этапов:</span>
-                                <strong>
-                                    ${formatEth(stats.milestoneTotal)} ETH
-                                </strong>
-                            </div>
+        const managementBlocks = `
+            ${requestEditBlock}
+            ${addMilestoneBlock}
+            ${resubmitBlock}
+        `;
 
-                            <div style="
-                                display:flex;
-                                justify-content:space-between;
-                                gap:1rem;
-                            ">
-                                <span>Выплачено:</span>
-                                <strong style="color:var(--primary);">
-                                    ${formatEth(stats.releasedAmount)} ETH
-                                </strong>
-                            </div>
+        const hasManagementBlocks = Boolean(
+            requestEditBlock ||
+            addMilestoneBlock ||
+            resubmitBlock
+        );
 
-                            <div style="
-                                display:flex;
-                                justify-content:space-between;
-                                gap:1rem;
-                            ">
-                                <span>Всего этапов:</span>
-                                <strong>
-                                    ${Number(stats.milestoneCount)}
-                                </strong>
-                            </div>
+        container.innerHTML = `
+            <div class="request-page">
+                <div class="request-overview">
+                    <section class="box request-section animal-info-card">
+                        <div class="request-photo">
+                            ${photoBlock}
+                        </div>
 
-                            <div style="
-                                display:flex;
-                                justify-content:space-between;
-                                gap:1rem;
-                            ">
-                                <span>Завершено этапов:</span>
-                                <strong style="color:var(--primary);">
-                                    ${Number(stats.completedMilestones)}
-                                </strong>
-                            </div>
+                        <div class="request-summary">
+                            <div class="row-between">
+                                <h1>
+                                    Заявка #${requestId}:
+                                    ${escapeHtml(info.animalName)}
+                                </h1>
 
-                            <div style="
-                                display:flex;
-                                justify-content:space-between;
-                                gap:1rem;
-                            ">
-                                <span>Текущий статус:</span>
-                                <strong style="text-align:right;">
+                                <span class="badge ${escapeHtml(statusObj.cls)}">
                                     ${escapeHtml(statusObj.text)}
-                                </strong>
+                                </span>
                             </div>
+
+                            <p class="request-author">
+                                ${authorLine}
+                            </p>
+
+                            <div class="request-description">
+                                ${descriptionBlock}
+                            </div>
+
+                            ${
+                                lifecycleMessage
+                                    ? `
+                                        <details class="status-details">
+                                            <summary>
+                                                Что означает этот статус?
+                                            </summary>
+
+                                            ${lifecycleMessage}
+                                        </details>
+                                    `
+                                    : ""
+                            }
                         </div>
-                    </div>
+                    </section>
+
+                    <section class="box request-section nft-passport-card">
+                        <div class="nft-card-header">
+                            <h2>NFT-паспорт животного</h2>
+                        </div>
+
+                        <div id="nftPassportSection"></div>
+                    </section>
                 </div>
+
+                ${targetFundingBlock}
+
+                <section class="box request-section">
+                    <div class="row-between">
+                        <h2>Этапы помощи</h2>
+
+                        <span class="request-meta">
+                            Выполнено
+                            ${Number(stats.completedMilestones)}
+                            из ${Number(stats.milestoneCount)}
+                            · выплачено
+                            ${formatEth(stats.releasedAmount)} ETH
+                        </span>
+                    </div>
+
+                    <div id="milestonesContainer">
+                        Загрузка этапов...
+                    </div>
+                </section>
+
+                <section class="box request-section">
+                    <h2>Документы и отчётность</h2>
+
+                    ${requestDocumentBlock}
+
+                    <p class="form-hint">
+                        Отчёты по этапам — в карточках этапов.
+                    </p>
+                </section>
+
+                ${
+                    hasManagementBlocks
+                        ? `
+                            <section class="box management-section">
+                                <h2>Управление заявкой</h2>
+
+                                <p class="form-hint">
+                                    Доступно инициатору заявки
+                                    на стадии подготовки.
+                                </p>
+
+                                ${managementBlocks}
+                            </section>
+                        `
+                        : ""
+                }
             </div>
         `;
 
@@ -1483,7 +1550,8 @@ async function loadRequestDetails() {
 
         await loadNftPassport(
             requestId,
-            statusNum
+            statusNum,
+            info.animalName
         );
 
     } catch (err) {
@@ -1528,16 +1596,16 @@ async function saveRequestChanges(btnEl = null) {
                     .getElementById("editRequestDescription")
                     ?.value.trim();
 
-                const evidenceURI = document
-                    .getElementById("editRequestEvidenceURI")
-                    ?.value.trim();
-
                 const amount = document
                     .getElementById("editRequestAmount")
                     ?.value.trim();
 
                 const evidenceFile = document
                     .getElementById("editRequestEvidenceFile")
+                    ?.files?.[0];
+
+                const photoFile = document
+                    .getElementById("editRequestPhotoFile")
                     ?.files?.[0];
 
                 if (!animalName) {
@@ -1561,12 +1629,6 @@ async function saveRequestChanges(btnEl = null) {
                 if (description.length > 5000) {
                     throw new Error(
                         "Описание не должно превышать 5000 символов."
-                    );
-                }
-
-                if (!evidenceURI) {
-                    throw new Error(
-                        "Укажите URI документа."
                     );
                 }
 
@@ -1615,7 +1677,11 @@ async function saveRequestChanges(btnEl = null) {
                     );
                 }
 
-                // Используем текущий хэш, если файл не заменяли.
+                // Используем текущие URI и хэш, если файл не заменяли.
+                let newEvidenceURI = String(
+                    info.evidenceURI || ""
+                );
+
                 let newEvidenceHash = String(
                     info.evidenceHash || ""
                 );
@@ -1645,12 +1711,86 @@ async function saveRequestChanges(btnEl = null) {
                     );
                 }
 
+                // Новые файлы загружаются до записи в блокчейн.
+                if (evidenceFile || photoFile) {
+                    const formData = new FormData();
+
+                    if (evidenceFile) {
+                        formData.append(
+                            "document",
+                            evidenceFile
+                        );
+                    }
+
+                    if (photoFile) {
+                        formData.append(
+                            "photo",
+                            photoFile
+                        );
+                    }
+
+                    const response = await fetch(
+                        `${API_URL}/requests/${requestId}`,
+                        {
+                            method: "POST",
+                            body: formData
+                        }
+                    );
+
+                    if (!response.ok) {
+                        const errorText =
+                            await response.text();
+
+                        throw new Error(
+                            `Ошибка backend (${response.status}): ${errorText}`
+                        );
+                    }
+
+                    const saved =
+                        await response.json();
+
+                    if (!saved.success) {
+                        throw new Error(
+                            "Backend не подтвердил сохранение файлов."
+                        );
+                    }
+
+                    if (evidenceFile) {
+                        const uploadedUrl =
+                            saved.data?.docUrl ||
+                            saved.docUrl;
+
+                        if (!uploadedUrl) {
+                            throw new Error(
+                                "Backend не вернул URL загруженного документа."
+                            );
+                        }
+
+                        newEvidenceURI = String(uploadedUrl);
+                    }
+                }
+
+                if (!newEvidenceURI) {
+                    throw new Error(
+                        "Текущий документ отсутствует. " +
+                        "Выберите новый файл."
+                    );
+                }
+
                 const confirmed = confirm(
                     `Сохранить изменения заявки #${requestId}?\n\n` +
                     `Животное: ${animalName}\n` +
                     `Запрашиваемая сумма: ${amount} ETH\n\n` +
-                    "Проверьте, что URI соответствует выбранному " +
-                    "файлу документа."
+                    (
+                        evidenceFile
+                            ? "Новый документ будет загружен, URI и хэш обновятся."
+                            : "URI и хэш текущего документа останутся без изменений."
+                    ) +
+                    (
+                        photoFile
+                            ? "\nНовое фото животного будет загружено."
+                            : ""
+                    )
                 );
 
                 if (!confirmed) return;
@@ -1659,7 +1799,7 @@ async function saveRequestChanges(btnEl = null) {
                     requestId,
                     animalName,
                     description,
-                    evidenceURI,
+                    newEvidenceURI,
                     newEvidenceHash,
                     requestedAmount
                 );
@@ -1967,7 +2107,11 @@ async function donateToCurrentRequest() {
 // 7. ЗАГРУЗКА NFT-ПАСПОРТА
 // =========================================================
 
-async function loadNftPassport(requestId, statusNum) {
+async function loadNftPassport(
+    requestId,
+    statusNum,
+    animalName = ""
+) {
     const nftContainer = document.getElementById(
         "nftPassportSection"
     );
@@ -1979,24 +2123,26 @@ async function loadNftPassport(requestId, statusNum) {
         Number(statusNum) === REQUEST_STATUS.CHANGES_REQUESTED
     ) {
         nftContainer.innerHTML = `
-            <div style="
-                padding:0.85rem 1rem;
-                border:1px dashed var(--border);
-                border-radius:0.6rem;
-                background:var(--surface);
-            ">
-                <strong>
-                    🐾 NFT-паспорт ещё не выпущен
-                </strong>
+            <div class="nft-empty">
+                <div class="nft-empty-icon">🐾</div>
 
-                <p style="
-                    margin-top:0.4rem;
-                    font-size:0.88rem;
-                    color:var(--text-muted);
-                ">
-                    NFT-паспорт будет автоматически создан
-                    после публикации заявки администратором.
-                </p>
+                <strong>Паспорт ещё не выпущен</strong>
+
+                <p>Появится после одобрения заявки.</p>
+            </div>
+        `;
+
+        return;
+    }
+
+    if (Number(statusNum) === REQUEST_STATUS.REJECTED) {
+        nftContainer.innerHTML = `
+            <div class="nft-empty">
+                <div class="nft-empty-icon">🐾</div>
+
+                <strong>Паспорт не выпускается</strong>
+
+                <p>Заявка отклонена администратором.</p>
             </div>
         `;
 
@@ -2027,10 +2173,13 @@ async function loadNftPassport(requestId, statusNum) {
 
         if (BigInt(tokenId) === 0n) {
             nftContainer.innerHTML = `
-                <p style="color:var(--text-muted);">
-                    NFT-паспорт для заявки #${requestId}
-                    ещё не выпущен.
-                </p>
+                <div class="nft-empty">
+                    <div class="nft-empty-icon">🐾</div>
+
+                    <strong>Паспорт не выпущен</strong>
+
+                    <p>Для заявки пока нет NFT-паспорта.</p>
+                </div>
             `;
 
             return;
@@ -2046,11 +2195,32 @@ async function loadNftPassport(requestId, statusNum) {
                 "data:application/json;base64,"
             )
         ) {
+            const metadataUri = safeHttpUrl(uri);
+
             nftContainer.innerHTML = `
-                <p class="mono">
-                    NFT #${escapeHtml(tokenId)} выпущен.
-                    URI: ${escapeHtml(uri)}
-                </p>
+                <div class="nft-passport-preview">
+                    <div class="nft-status-row">
+                        <span class="badge badge-green">Выпущен</span>
+                        <span class="badge badge-blue">
+                            NFT #${escapeHtml(tokenId)}
+                        </span>
+                    </div>
+
+                    ${
+                        metadataUri
+                            ? `
+                                <a
+                                    href="${metadataUri}"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="tx-link"
+                                >
+                                    Открыть паспорт
+                                </a>
+                            `
+                            : `<span class="mono">${escapeHtml(uri)}</span>`
+                    }
+                </div>
             `;
 
             return;
@@ -2110,78 +2280,54 @@ async function loadNftPassport(requestId, statusNum) {
                 <img
                     src="${safeImageUrl}"
                     alt="${escapeHtml(
-                        metadata.name || "NFT-паспорт"
+                        animalName ||
+                        metadata.name ||
+                        "NFT-паспорт"
                     )}"
-                    style="
-                        width:200px;
-                        height:auto;
-                        border-radius:0.5rem;
-                        border:1px solid #e2e8f0;
-                    "
+                    class="nft-passport-image"
                 >
             `
-            : "";
+            : `
+                <div class="nft-empty-icon">🐾</div>
+            `;
 
         nftContainer.innerHTML = `
-            <div style="
-                border:1px solid #cbd5e1;
-                border-radius:0.75rem;
-                padding:1rem;
-                background:#ffffff;
-            ">
-                <div class="row-between" style="margin-bottom:0.75rem;">
-                    <h4 style="margin:0;">
-                        🐾 Цифровой NFT-паспорт #${escapeHtml(tokenId)}
-                    </h4>
+            <div class="nft-passport-preview">
+                ${imageBlock}
 
+                <div class="nft-passport-name">
+                    ${escapeHtml(
+                        animalName ||
+                        metadata.name ||
+                        "NFT-паспорт животного"
+                    )}
+                </div>
+
+                <div class="nft-status-row">
                     <span class="badge badge-green">
-                        On-Chain SVG
+                        Выпущен
+                    </span>
+
+                    <span class="badge badge-blue">
+                        NFT #${escapeHtml(tokenId)}
                     </span>
                 </div>
 
-                <div style="
-                    display:flex;
-                    gap:1rem;
-                    flex-wrap:wrap;
-                    align-items:center;
-                ">
-                    ${imageBlock}
-
-                    <div style="flex:1;min-width:200px;">
-                        <div style="
-                            font-weight:600;
-                            font-size:1.05rem;
-                            margin-bottom:0.35rem;
-                        ">
-                            ${escapeHtml(
-                                metadata.name ||
-                                "NFT-паспорт животного"
-                            )}
-                        </div>
-
-                        <p style="
-                            font-size:0.88rem;
-                            color:#475569;
-                            margin-bottom:0.6rem;
-                        ">
-                            ${escapeHtml(
-                                metadata.description || ""
-                            )}
-                        </p>
-
-                        <div class="mono" style="
-                            font-size:0.78rem;
-                            margin-bottom:0.6rem;
-                            word-break:break-all;
-                        ">
-                            Владелец: ${escapeHtml(owner)}
-                        </div>
-
-                        <div>
-                            ${attributesHtml}
-                        </div>
-                    </div>
+                <div class="nft-owner mono">
+                    Владелец: ${escapeHtml(shortAddr(owner))}
                 </div>
+
+                <details class="nft-details">
+                    <summary>Детали паспорта</summary>
+
+                    ${
+                        metadata.description
+                            ? `<p>${escapeHtml(metadata.description)}</p>`
+                            : ""
+                    }
+
+                    <div>${attributesHtml}</div>
+                </details>
             </div>
         `;
 
@@ -2192,14 +2338,12 @@ async function loadNftPassport(requestId, statusNum) {
         );
 
         nftContainer.innerHTML = `
-            <div style="
-                font-size:0.85rem;
-                color:var(--text-muted);
-                padding:0.5rem 0;
-            ">
-                Не удалось загрузить NFT-паспорт.
-                Проверьте состояние публикации заявки,
-                привязку NFT-контракта и его ABI.
+            <div class="nft-empty">
+                <div class="nft-empty-icon">🐾</div>
+
+                <strong>Паспорт не выпущен или недоступен</strong>
+
+                <p>Проверьте состояние заявки и NFT-контракт.</p>
             </div>
         `;
     }
@@ -2210,30 +2354,71 @@ async function loadNftPassport(requestId, statusNum) {
 // =========================================================
 
 async function verifyDocumentHash() {
-    const input = document.getElementById(
-        "verifyFileInput"
-    );
-
     const resSpan = document.getElementById(
         "verifyResult"
     );
 
-    if (
-        !input ||
-        !input.files ||
-        !input.files.length
-    ) {
+    if (!resSpan) return;
+
+    if (!currentEvidenceURI) {
+        resSpan.textContent =
+            "В блокчейне нет URI документа.";
+
+        resSpan.style.color = "var(--danger)";
         return;
     }
 
+    if (!currentEvidenceHash) {
+        resSpan.textContent =
+            "В блокчейне нет хэша документа.";
+
+        resSpan.style.color = "var(--danger)";
+        return;
+    }
+
+    let url;
+
     try {
-        if (!currentEvidenceHash) {
+        url = new URL(
+            currentEvidenceURI,
+            window.location.origin
+        );
+
+        if (
+            url.protocol !== "http:" &&
+            url.protocol !== "https:"
+        ) {
             throw new Error(
-                "Хэш документа не загружен из блокчейна."
+                "URI документа не является HTTP(S)."
+            );
+        }
+    } catch (urlErr) {
+        resSpan.textContent =
+            "Некорректный URI документа: " +
+            getErrorMessage(urlErr);
+
+        resSpan.style.color = "var(--danger)";
+        return;
+    }
+
+    resSpan.textContent =
+        "Загрузка документа по URI...";
+
+    resSpan.style.color = "var(--text-muted)";
+
+    try {
+        const response = await fetch(
+            url.href,
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            throw new Error(
+                `HTTP ${response.status}`
             );
         }
 
-        const buffer = await input.files[0].arrayBuffer();
+        const buffer = await response.arrayBuffer();
 
         const calculatedHash = ethers.keccak256(
             new Uint8Array(buffer)
@@ -2244,25 +2429,25 @@ async function verifyDocumentHash() {
             currentEvidenceHash.toLowerCase()
         ) {
             resSpan.textContent =
-                "✅ Документ подлинный (хэш совпал)";
+                "Документ подлинный (хэш совпал).";
 
             resSpan.style.color = "var(--primary)";
-
         } else {
             resSpan.textContent =
-                "❌ Внимание: хэш не совпадает!";
+                "Внимание: хэш скачанного документа не совпадает.";
 
             resSpan.style.color = "var(--danger)";
         }
 
     } catch (err) {
         console.error(
-            "Ошибка проверки документа:",
+            "Ошибка проверки документа по URI:",
             err
         );
 
         resSpan.textContent =
-            "Не удалось проверить документ.";
+            "Не удалось загрузить или проверить документ: " +
+            getErrorMessage(err);
 
         resSpan.style.color = "var(--danger)";
     }
@@ -2817,6 +3002,8 @@ async function loadMilestonesList(
             const released =
                 funding.released || Boolean(ms.released);
 
+            const approvalCount = Number(ms.approvalCount);
+
             const targetReserved =
                 funding.targetReserved;
 
@@ -3059,12 +3246,40 @@ async function loadMilestonesList(
             // Форма отправки отчёта
             // -------------------------------------------------
 
+            let evidenceNotice = "";
+
+            if (canSubmitEvidence && !released) {
+                if (approvalCount > 0) {
+                    evidenceNotice = `
+                        <p style="
+                            margin:0.65rem 0 0;
+                            font-size:0.84rem;
+                            color:var(--danger);
+                        ">
+                            Отчёт заблокирован после первого
+                            подтверждения валидатора.
+                        </p>
+                    `;
+                } else if (ms.evidenceSubmitted) {
+                    evidenceNotice = `
+                        <p style="
+                            margin:0.65rem 0 0;
+                            font-size:0.84rem;
+                            color:var(--text-muted);
+                        ">
+                            Отчёт можно исправить до начала
+                            проверки валидаторами.
+                        </p>
+                    `;
+                }
+            }
+
             let evidenceForm = "";
 
             if (
                 canSubmitEvidence &&
                 !released &&
-                !ms.evidenceSubmitted &&
+                approvalCount === 0 &&
                 funded
             ) {
                 evidenceForm = `
@@ -3073,31 +3288,61 @@ async function loadMilestonesList(
                         margin-top:0.75rem;
                         padding-top:0.75rem;
                         border-top:1px dashed var(--border);
-                        display:flex;
-                        gap:0.5rem;
-                        flex-wrap:wrap;
                     ">
-                        <input
-                            type="text"
-                            id="evUri_${m}"
-                            placeholder="Ссылка на чек/акт (ipfs://...)"
+                        <label
+                            for="evFile_${m}"
                             style="
-                                flex:1;
-                                min-width:200px;
-                                padding:0.4rem;
+                                display:block;
+                                font-size:0.85rem;
+                                font-weight:600;
+                                margin-bottom:0.35rem;
                             "
                         >
+                            Отчёт по этапу
+                        </label>
 
                         <input
                             type="file"
                             id="evFile_${m}"
+                            accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                            onchange="updateFileName(this, 'evFileName_${m}')"
+                            style="display:block;width:100%;"
                         >
+
+                        <div class="file-row">
+                            <span
+                                id="evFileName_${m}"
+                                class="file-name"
+                            >
+                                Файл не выбран
+                            </span>
+
+                            <button
+                                type="button"
+                                class="btn btn-outline btn-small"
+                                onclick="clearFileInput('evFile_${m}', 'evFileName_${m}')"
+                            >
+                                Удалить
+                            </button>
+                        </div>
+
+                        <p class="form-hint">
+                            После выполнения этапа прикрепите подтверждение
+                            оказанных услуг или произведённых расходов:
+                            чек, счёт, акт выполненных работ или отчёт
+                            ветеринарной клиники.
+                        </p>
 
                         <button
                             class="btn btn-primary"
+                            style="width:100%;margin-top:0.75rem;"
                             onclick="submitEvidence(${m}, this)"
                         >
-                            Отправить отчёт
+                            ${
+                                ms.evidenceSubmitted
+                                    ? "Заменить отчёт"
+                                    : "Отправить отчёт"
+                            }
                         </button>
                     </div>
                 `;
@@ -3105,7 +3350,6 @@ async function loadMilestonesList(
             } else if (
                 canSubmitEvidence &&
                 !released &&
-                !ms.evidenceSubmitted &&
                 !funded
             ) {
                 evidenceForm = `
@@ -3127,6 +3371,9 @@ async function loadMilestonesList(
             // -------------------------------------------------
             // Карточка этапа
             // -------------------------------------------------
+
+            const milestoneEvidenceUrl =
+                safeHttpUrl(ms.evidenceURI);
 
             const item = document.createElement("div");
 
@@ -3180,7 +3427,20 @@ async function loadMilestonesList(
                                     word-break:break-all;
                                 ">
                                     Отчёт:
-                                    ${escapeHtml(ms.evidenceURI)}
+                                    ${
+                                        milestoneEvidenceUrl
+                                            ? `
+                                                <a
+                                                    href="${milestoneEvidenceUrl}"
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="tx-link"
+                                                >
+                                                    открыть документ
+                                                </a>
+                                            `
+                                            : escapeHtml(ms.evidenceURI)
+                                    }
                                     | Hash:
                                     ${escapeHtml(
                                         shortAddr(ms.evidenceHash)
@@ -3189,6 +3449,8 @@ async function loadMilestonesList(
                             `
                             : ""
                     }
+
+                    ${evidenceNotice}
 
                     ${fundButton}
                     ${editForm}
@@ -3226,15 +3488,9 @@ async function submitEvidence(
         btnEl,
         "Отправка...",
         async () => {
-            const uriInput = document.getElementById(
-                `evUri_${milestoneId}`
-            );
-
             const fileInput = document.getElementById(
                 `evFile_${milestoneId}`
             );
-
-            const uri = uriInput?.value.trim();
 
             const file = fileInput?.files?.[0];
 
@@ -3296,9 +3552,10 @@ async function submitEvidence(
                     );
                 }
 
-                if (milestone.evidenceSubmitted) {
+                if (Number(milestone.approvalCount) > 0) {
                     throw new Error(
-                        "Отчёт по этому этапу уже отправлен."
+                        "Отчёт заблокирован после первого " +
+                        "подтверждения валидатора."
                     );
                 }
 
@@ -3372,12 +3629,11 @@ async function submitEvidence(
                     saved.data?.documentUrl ||
                     saved.documentUrl;
 
-                const finalUri = uri || serverDocUrl;
+                const finalUri = serverDocUrl;
 
                 if (!finalUri) {
                     throw new Error(
-                        "Сервер не вернул ссылку на документ. " +
-                        "Укажите URI вручную."
+                        "Сервер не вернул ссылку на загруженный документ."
                     );
                 }
 

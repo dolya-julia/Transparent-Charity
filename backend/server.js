@@ -9,6 +9,10 @@ const crypto = require('crypto');
 const app = express();
 const PORT = 3001;
 
+const PUBLIC_BASE_URL =
+    process.env.PUBLIC_BASE_URL ||
+    `http://localhost:${PORT}`;
+
 // =========================================================
 // НАСТРОЙКИ
 // =========================================================
@@ -158,7 +162,7 @@ function createId() {
 }
 
 function getFileUrl(filename) {
-    return `http://localhost:${PORT}/uploads/${filename}`;
+    return `${PUBLIC_BASE_URL.replace(/\/$/, '')}/uploads/${filename}`;
 }
 
 function isValidRequestId(id) {
@@ -216,10 +220,8 @@ function ensureDraftEditable(draft) {
     };
 }
 
-function getExistingRequest(id) {
-    const db = readDB();
-
-    return db.requests[String(id)] || {
+function createEmptyRequestMetadata(id) {
+    return {
         chainRequestId: String(id),
         draftId: null,
         photoUrl: '',
@@ -227,7 +229,97 @@ function getExistingRequest(id) {
         animalName: '',
         fullStory: '',
         docUrl: '',
-        milestones: {}
+        milestones: {},
+        metadataAvailable: false
+    };
+}
+
+function getExistingRequest(id, chainKey) {
+    const db = readDB();
+
+    const record = db.requests[String(id)];
+
+    console.log(
+        `[GET /api/requests/${id}] dataFile=${DATA_FILE} ` +
+        `hasRecord=${Boolean(record)} ` +
+        `draftId=${record?.draftId || null} ` +
+        `chainKeyMatches=${record?.chainKey === chainKey} ` +
+        `providedKeyLength=${chainKey ? String(chainKey).length : 0} ` +
+        `storedKeyLength=${record?.chainKey ? String(record.chainKey).length : 0}`
+    );
+
+    if (!record) {
+        return createEmptyRequestMetadata(id);
+    }
+
+    // Метаданные выдаются только для полного ключа
+    // chainId:genesisHash:block1Hash. Старый формат
+    // chainId:genesisHash и запросы без ключа считаются
+    // небезопасными и получают пустой ответ.
+
+    if (
+        !chainKey ||
+        String(chainKey).split(':').length < 3
+    ) {
+        return createEmptyRequestMetadata(id);
+    }
+
+    if (record.chainKey !== chainKey) {
+        return createEmptyRequestMetadata(id);
+    }
+
+    if (!record.draftId || !record.transactionHash) {
+        return createEmptyRequestMetadata(id);
+    }
+
+    const draft = db.drafts[record.draftId];
+
+    if (
+        !draft ||
+        String(draft.chainRequestId) !== String(id)
+    ) {
+        return createEmptyRequestMetadata(id);
+    }
+
+    if (
+        draft.transactionHash &&
+        record.transactionHash !== draft.transactionHash
+    ) {
+        return createEmptyRequestMetadata(id);
+    }
+
+    return {
+        ...record,
+        metadataAvailable: true
+    };
+}
+
+function createRequestFromDraft(
+    draft,
+    draftId,
+    requestId,
+    transactionHash,
+    chainKey
+) {
+    return {
+        chainRequestId: String(requestId),
+        draftId,
+
+        shelterName: draft.shelterName || 'Приют-партнёр',
+        animalName: draft.animalName || '',
+        fullStory: draft.fullStory || '',
+        requestedAmount: draft.requestedAmount || '',
+
+        photoUrl: draft.photoUrl || '',
+        docUrl: draft.docUrl || '',
+
+        milestones: draft.milestones || {},
+        milestoneDocuments: draft.milestoneDocuments || {},
+
+        transactionHash:
+            transactionHash || draft.transactionHash || null,
+        chainKey: chainKey || draft.chainKey || null,
+        updatedAt: new Date().toISOString()
     };
 }
 
@@ -693,7 +785,11 @@ app.post('/api/drafts/:draftId/link', (req, res) => {
         const db = readDB();
 
         const { draftId } = req.params;
-        const { requestId, transactionHash } = req.body;
+        const {
+            requestId,
+            transactionHash,
+            chainKey
+        } = req.body;
 
         const draft = db.drafts[draftId];
 
@@ -711,59 +807,130 @@ app.post('/api/drafts/:draftId/link', (req, res) => {
             });
         }
 
-        if (
-            draft.chainRequestId &&
-            String(draft.chainRequestId) !== String(requestId)
-        ) {
-            return res.status(409).json({
-                success: false,
-                error: 'Черновик уже связан с другой блокчейн-заявкой'
+        const requestKey = String(requestId);
+
+        const normalizedChainKey =
+            typeof chainKey === 'string' && chainKey
+                ? chainKey
+                : null;
+
+        /*
+         * Повторный вызов /link должен быть безопасным:
+         * если предыдущий ответ потерялся, frontend повторяет
+         * привязку с тем же requestId.
+         */
+        if (draft.chainRequestId) {
+            if (String(draft.chainRequestId) !== requestKey) {
+                return res.status(409).json({
+                    success: false,
+                    error: 'Черновик уже связан с другой блокчейн-заявкой'
+                });
+            }
+
+            if (!db.requests[requestKey]) {
+                db.requests[requestKey] = createRequestFromDraft(
+                    draft,
+                    draftId,
+                    requestKey,
+                    transactionHash,
+                    normalizedChainKey
+                );
+            } else {
+                const linkedRequest =
+                    db.requests[requestKey];
+
+                if (!linkedRequest.photoUrl && draft.photoUrl) {
+                    linkedRequest.photoUrl = draft.photoUrl;
+                }
+
+                if (!linkedRequest.docUrl && draft.docUrl) {
+                    linkedRequest.docUrl = draft.docUrl;
+                }
+
+                if (
+                    normalizedChainKey &&
+                    linkedRequest.chainKey !== normalizedChainKey
+                ) {
+                    linkedRequest.chainKey = normalizedChainKey;
+                }
+
+                if (
+                    !linkedRequest.transactionHash &&
+                    transactionHash
+                ) {
+                    linkedRequest.transactionHash =
+                        transactionHash;
+                }
+            }
+
+            if (!draft.transactionHash && transactionHash) {
+                draft.transactionHash = transactionHash;
+            }
+
+            draft.status = 'submitted';
+            draft.updatedAt = new Date().toISOString();
+
+            writeDB(db);
+
+            return res.json({
+                success: true,
+                message: 'Черновик уже связан с этой заявкой',
+                requestId: requestKey,
+                draft
             });
         }
 
-        const existingRequest = db.requests[String(requestId)];
+        const existingRequest = db.requests[requestKey];
+
+        /*
+         * Если запись относится к текущей цепи, не перезаписываем её.
+         * Записи без chainKey — старый формат или другая локальная
+         * цепь; их можно заменить, иначе после перезапуска цепи
+         * на странице остаётся фотография другого животного.
+         */
+        const belongsToCurrentChain =
+            existingRequest &&
+            existingRequest.chainKey &&
+            normalizedChainKey &&
+            existingRequest.chainKey === normalizedChainKey;
+
+        if (belongsToCurrentChain) {
+            return res.status(409).json({
+                success: false,
+                error: 'Заявка уже связана в текущей цепи'
+            });
+        }
 
         if (
             existingRequest &&
-            existingRequest.draftId &&
-            existingRequest.draftId !== draftId
+            !normalizedChainKey &&
+            existingRequest.draftId
         ) {
             return res.status(409).json({
                 success: false,
-                error: 'Эта блокчейн-заявка уже связана с другим черновиком'
+                error: 'Заявка уже связана с другим черновиком'
             });
         }
 
-        draft.chainRequestId = String(requestId);
+        draft.chainRequestId = requestKey;
         draft.transactionHash = transactionHash || null;
         draft.status = 'submitted';
         draft.updatedAt = new Date().toISOString();
 
-        db.requests[String(requestId)] = {
-            chainRequestId: String(requestId),
+        db.requests[requestKey] = createRequestFromDraft(
+            draft,
             draftId,
-
-            shelterName: draft.shelterName || 'Приют-партнёр',
-            animalName: draft.animalName || '',
-            fullStory: draft.fullStory || '',
-            requestedAmount: draft.requestedAmount || '',
-
-            photoUrl: draft.photoUrl || '',
-            docUrl: draft.docUrl || '',
-
-            milestones: draft.milestones || {},
-            milestoneDocuments: draft.milestoneDocuments || {},
-
-            transactionHash: transactionHash || null,
-            updatedAt: new Date().toISOString()
-        };
+            requestKey,
+            transactionHash,
+            normalizedChainKey
+        );
 
         writeDB(db);
 
         res.json({
             success: true,
             message: 'Черновик связан с блокчейн-заявкой',
-            requestId: String(requestId),
+            requestId: requestKey,
             draft
         });
     } catch (err) {
@@ -797,7 +964,12 @@ app.get('/api/requests/:id', (req, res) => {
             });
         }
 
-        const record = getExistingRequest(id);
+        const chainKey =
+            typeof req.query.chainKey === 'string'
+                ? req.query.chainKey
+                : undefined;
+
+        const record = getExistingRequest(id, chainKey);
 
         res.json({
             success: true,

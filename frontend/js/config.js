@@ -5,30 +5,29 @@
 
 // Новый RescueDAO
 const DAO_ADDRESS =
-    "0x440321A6caAcAFf7798bA19B78B6f358d70dd6CA";
+    "0x9385193C43F82Eef7F9f4E557a66dbD098185472";
 
-// ВНИМАНИЕ:
-// Эти адреса относятся к предыдущим развёртываниям.
-// Перед использованием проверь, что контракты связаны
-// с новым DAO. RescueTreasury обязательно нужно развернуть
-// заново, поскольку его адрес DAO является immutable.
-
+// RescueNFT — ERC-721 паспорта животных
 const NFT_ADDRESS =
-    "0x1DfDda2486Ce7a694039707f8Ed4A23c15e32D45";
+    "0xB593c6A2c81b427aCF6589598F0370Ad39b2CD70";
 
+// RescueMilestones
 const MILESTONES_ADDRESS =
-    "0xFDb0c0eCbe03788c44F71EB88354f6153aE455bD";
+    "0x919420e941aea12B8821ceD14304362de7D89Eae";
 
+// RescueDAOView
 const DAO_VIEW_ADDRESS =
-    "0xb9b4EE8A4CF4EBAF3546c93060F0F5c196B458e8";
+    "0x3eA1276bF57333Eae097584Cb6e5e4b2dD00f1A3";
 
-// Заменить на адрес НОВОГО RescueTreasury после развёртывания.
+// RescueTreasury
+// Проверь, что контракт действительно связан с новым DAO.
 const TREASURY_ADDRESS =
-    "0x917a4ACc807505Fb1e7e32992a8D271fD7a5A997";
+    "0x6641361300d772a00DCa151cf6d69db3eF9AEA52";
 
-// Заменить на адрес RescueBadges, связанного с новым DAO.
+// RescueBadges — НОВАЯ ВЕРСИЯ ERC-1155
+// Адрес должен соответствовать новому развертыванию RescueBadges.
 const BADGES_ADDRESS =
-    "0xA2b96553d751aD24B17457f1144424a8Fdc5a8B6";
+    "0x3C0C479e77a87C8A0F7e4169b983826fAb096B7C";
 
 
 // =========================================================
@@ -36,13 +35,13 @@ const BADGES_ADDRESS =
 // =========================================================
 
 const PORTRAIT_RENDERER_ADDRESS =
-    "0xc8E00A76c94D0460c0F38723bE03367701d6f7eD";
+    "0xF4AB5f286579eE012Aa4ccD688367764208f2f70";
 
 const LAYOUT_RENDERER_ADDRESS =
-    "0xA038620a7353dE6790CAfDe0e14E4182f2b2AbBE";
+    "0xc553715D683eC6334E22aFcC3AfdAC6a765800A3";
 
 const PASSPORT_RENDERER_ADDRESS =
-    "0x6e9BD15dC96e3A4e17c720Ceaf3b0A570f34dAC0";
+    "0x34D7dA33B98ad6Ab3a780Dc05974aCAc1FfCa4AB";
 
 
 // =========================================================
@@ -57,8 +56,6 @@ const EXPLORER_URL = "";
 // 4. СТАТУСЫ ЗАЯВОК
 // =========================================================
 
-// Новая последовательность статусов RescueDAO:
-//
 // 0 — UnderReview
 // 1 — ChangesRequested
 // 2 — Approved
@@ -91,9 +88,7 @@ const REQUEST_STATUS = {
 
 const DAO_ABI = [
 
-    // -----------------------------------------------------
     // Основные параметры
-    // -----------------------------------------------------
 
     "function admin() view returns (address)",
 
@@ -114,12 +109,11 @@ const DAO_ABI = [
     "function pendingBadgeCompletion(uint256 requestId) view returns (bool)",
 
     "function requestCount() view returns (uint256)",
-    
+
     "function getRequestChangeReason(uint256 requestId) view returns (string)",
 
-    // -----------------------------------------------------
+
     // Настройка контрактов и участников
-    // -----------------------------------------------------
 
     "function setTreasuryContract(address treasury)",
 
@@ -132,25 +126,19 @@ const DAO_ABI = [
     "function setMember(address member, bool registered)",
 
 
-    // -----------------------------------------------------
     // Пожертвования
-    // -----------------------------------------------------
 
     "function donate() payable",
 
     "function donateToRequest(uint256 requestId) payable",
 
 
-    // -----------------------------------------------------
     // Создание заявки
-    // -----------------------------------------------------
 
     "function createAidRequest(string animalName, string description, string evidenceURI, bytes32 evidenceHash, uint256 requestedAmount) returns (uint256)",
 
 
-    // -----------------------------------------------------
     // Редактирование заявки
-    // -----------------------------------------------------
 
     "function updateRequestDetails(uint256 requestId, string animalName, string description, string evidenceURI, bytes32 evidenceHash, uint256 requestedAmount)",
 
@@ -161,10 +149,7 @@ const DAO_ABI = [
     "function rejectRequest(uint256 requestId, string reason)",
 
 
-    // -----------------------------------------------------
-    // Публикация заявки
-    // Голосования больше нет.
-    // -----------------------------------------------------
+    // Публикация заявки — без голосования
 
     "function publishRequest(uint256 requestId)",
 
@@ -173,30 +158,25 @@ const DAO_ABI = [
     "function retryBadgeCompletion(uint256 requestId)",
 
 
-    // -----------------------------------------------------
     // Данные заявки
-    // -----------------------------------------------------
 
-    // В новой версии getRequestCore возвращает 4 значения.
     "function getRequestCore(uint256 requestId) view returns (address requester, uint256 requestedAmount, uint8 status, bool exists)",
 
     "function getRequestTextAndMeta(uint256 requestId) view returns (string animalName, string description, string evidenceURI, bytes32 evidenceHash, address requester, bool exists)",
 
-    // Основная финансовая информация без голосования.
     "function getRequestFinancialData(uint256 requestId) view returns (uint256 requestedAmount, uint256 milestoneTotal, uint256 releasedAmount, uint256 milestoneCount, uint256 completedMilestones, uint8 status)",
 
     "function getRequestFinancialStats(uint256 requestId) view returns (uint256 requestedAmount, uint256 milestoneTotal, uint256 releasedAmount, uint256 milestoneCount, uint256 completedMilestones, uint8 status)",
 
-    // Совместимость со старым интерфейсом DAO.
-    // Поля yesVotes, noVotes и votingEndsAt в новой версии равны нулю.
+    // Совместимость со старым интерфейсом.
+    // Голосование в текущей версии не проводится.
+
     "function getRequestFinancialAndVoting(uint256 requestId) view returns (uint256 requestedAmount, uint256 yesVotes, uint256 noVotes, uint256 votingEndsAt, uint256 milestoneTotal, uint256 releasedAmount, uint256 milestoneCount, uint256 completedMilestones, uint8 status)",
 
     "function getMilestoneSummary(uint256 requestId) view returns (uint256 total, uint256 count)",
 
 
-    // -----------------------------------------------------
     // Обратные вызовы от RescueMilestones
-    // -----------------------------------------------------
 
     "function onMilestoneAdded(uint256 requestId, uint256 amount)",
 
@@ -207,27 +187,21 @@ const DAO_ABI = [
     "function onMilestoneReleased(uint256 requestId, uint256 amount)",
 
 
-    // -----------------------------------------------------
     // Репутация валидаторов
-    // -----------------------------------------------------
 
     "function validatorReputation(address validator) view returns (uint256)",
 
     "function validatorApprovedTotal(address validator) view returns (uint256)",
 
 
-    // -----------------------------------------------------
     // События пожертвований
-    // -----------------------------------------------------
 
     "event DonationReceived(address indexed donor, uint256 amount)",
 
     "event RequestDonationReceived(uint256 indexed requestId, address indexed donor, uint256 amount)",
 
 
-    // -----------------------------------------------------
     // События заявок
-    // -----------------------------------------------------
 
     "event AidRequestCreated(uint256 indexed requestId, address indexed requester, string animalName, uint256 requestedAmount, uint256 submittedAt)",
 
@@ -237,8 +211,8 @@ const DAO_ABI = [
 
     "event AidRequestResubmitted(uint256 indexed requestId)",
 
-    // Сохранено в контракте для совместимости.
-    // Голосование больше не проводится.
+    // Оставлены для совместимости со старым интерфейсом.
+
     "event AidRequestPublished(uint256 indexed requestId, uint256 votingEndsAt, uint256 votingDuration)",
 
     "event VoteCast(uint256 indexed requestId, address indexed voter, bool support, uint256 yesVotes, uint256 noVotes)",
@@ -248,9 +222,7 @@ const DAO_ABI = [
     "event AidRequestCancelled(uint256 indexed requestId, uint256 returnedToAvailableBalance)",
 
 
-    // -----------------------------------------------------
     // NFT и настройки связанных контрактов
-    // -----------------------------------------------------
 
     "event PassportMinted(uint256 indexed requestId, uint256 indexed tokenId, address indexed owner)",
 
@@ -261,9 +233,7 @@ const DAO_ABI = [
     "event MilestonesUpdated(address indexed milestones)",
 
 
-    // -----------------------------------------------------
     // RescueBadges
-    // -----------------------------------------------------
 
     "event BadgesContractUpdated(address indexed badgesContract)",
 
@@ -288,28 +258,22 @@ const DAO_VIEW_ABI = [
     "function treasuryContract() view returns (address)",
 
 
-    // -----------------------------------------------------
     // Основная информация о заявках
-    // -----------------------------------------------------
 
     "function getRequestCount() view returns (uint256)",
 
     "function requestExists(uint256 requestId) view returns (bool)",
 
-    // Новая структура: 4 возвращаемых значения.
     "function getRequestCore(uint256 requestId) view returns (address requester, uint256 requestedAmount, uint8 status, bool exists)",
 
     "function getAidRequestInfo(uint256 requestId) view returns (string animalName, string description, string evidenceURI, bytes32 evidenceHash, address requester)",
 
-    // Финансовые показатели без голосования.
     "function getAidRequestStats(uint256 requestId) view returns (uint256 requestedAmount, uint256 milestoneTotal, uint256 releasedAmount, uint256 milestoneCount, uint256 completedMilestones, uint8 status)",
 
     "function getMilestoneSummary(uint256 requestId) view returns (uint256 total, uint256 count)",
 
 
-    // -----------------------------------------------------
     // Финансовая информация заявки
-    // -----------------------------------------------------
 
     "function getAidRequestFundingStats(uint256 requestId) view returns (uint256 fundingGoal, uint256 targetRaised, uint256 fundingProgress, uint256 targetReserved, uint256 generalReserved, uint256 targetSpent, uint256 targetReassigned)",
 
@@ -318,9 +282,7 @@ const DAO_VIEW_ABI = [
     "function getAvailableRequestDonations(uint256 requestId) view returns (uint256)",
 
 
-    // -----------------------------------------------------
     // Общая финансовая информация
-    // -----------------------------------------------------
 
     "function getAvailableBalance() view returns (uint256)",
 
@@ -331,46 +293,34 @@ const DAO_VIEW_ABI = [
     "function getTreasuryTotals() view returns (uint256 generalDonated, uint256 generalReserved, uint256 generalSpent, uint256 targetDonations, uint256 targetReserved, uint256 targetSpent, uint256 targetReassigned)",
 
 
-    // -----------------------------------------------------
     // Роли
-    // -----------------------------------------------------
 
     "function isValidator(address account) view returns (bool)",
 
 
-    // -----------------------------------------------------
     // Информация об этапах
-    // -----------------------------------------------------
 
     "function getMilestoneCount(uint256 requestId) view returns (uint256)",
 
     "function getMilestoneDetails(uint256 requestId, uint256 milestoneId) view returns (string description, address recipient, uint256 amount, string evidenceURI, bytes32 evidenceHash, uint256 approvalCount, bool evidenceSubmitted, bool released)",
 
 
-    // -----------------------------------------------------
     // Финансирование отдельного этапа
-    // -----------------------------------------------------
 
     "function getMilestoneFundingStatus(uint256 requestId, uint256 milestoneId) view returns (bool funded, uint256 targetReserved, uint256 generalReserved, bool released)",
 
 
-    // -----------------------------------------------------
     // Подтверждение валидатора
-    // -----------------------------------------------------
 
     "function hasValidatorApprovedMilestone(uint256 requestId, uint256 milestoneId, address validator) view returns (bool)",
 
 
-    // -----------------------------------------------------
     // Сводная информация по финансированию этапов
-    // -----------------------------------------------------
 
-    "function getMilestonesFundingSummary(uint256 requestId) view returns (uint256 totalMilestones, uint256 fundedCount, uint256 releasedCount, uint256 targetReserved, uint256 generalReserved)",
+    "function getMilestonesFundingSummary(uint256 requestId) view returns (uint256 fundedCount, uint256 releasedCount, uint256 targetReserved, uint256 generalReserved)",
 
 
-    // -----------------------------------------------------
     // Дополнительные статусы заявки
-    // -----------------------------------------------------
 
     "function isRequestCompleted(uint256 requestId) view returns (bool)",
 
@@ -391,9 +341,7 @@ const TREASURY_ABI = [
     "function requestReservationCreated(uint256 requestId) view returns (bool)",
 
 
-    // -----------------------------------------------------
     // Общие средства
-    // -----------------------------------------------------
 
     "function totalDonated() view returns (uint256)",
 
@@ -408,9 +356,7 @@ const TREASURY_ABI = [
     "function getTotalSpentAllSources() view returns (uint256)",
 
 
-    // -----------------------------------------------------
     // Целевые пожертвования
-    // -----------------------------------------------------
 
     "function totalTargetDonations() view returns (uint256)",
 
@@ -421,9 +367,7 @@ const TREASURY_ABI = [
     "function totalTargetReassigned() view returns (uint256)",
 
 
-    // -----------------------------------------------------
     // Финансы отдельных заявок
-    // -----------------------------------------------------
 
     "function requestDonations(uint256 requestId) view returns (uint256)",
 
@@ -440,9 +384,7 @@ const TREASURY_ABI = [
     "function getAvailableRequestDonations(uint256 requestId) view returns (uint256)",
 
 
-    // -----------------------------------------------------
-    // Резервирование средств по отдельным этапам
-    // -----------------------------------------------------
+    // Резервирование средств по этапам
 
     "function milestoneTargetReserved(uint256 requestId, uint256 milestoneId) view returns (uint256)",
 
@@ -451,9 +393,7 @@ const TREASURY_ABI = [
     "function milestoneReservationCreated(uint256 requestId, uint256 milestoneId) view returns (bool)",
 
 
-    // -----------------------------------------------------
     // Операции резервирования и выплаты
-    // -----------------------------------------------------
 
     "function reserveMilestoneFunds(uint256 requestId, uint256 milestoneId, uint256 targetAmount, uint256 generalAmount)",
 
@@ -464,9 +404,7 @@ const TREASURY_ABI = [
     "function reassignAvailableTargetFunds(uint256 requestId) returns (uint256 amount)",
 
 
-    // -----------------------------------------------------
     // События
-    // -----------------------------------------------------
 
     "event DonationReceived(address indexed donor, uint256 amount, uint256 totalDonated)",
 
@@ -501,91 +439,69 @@ const MILESTONES_ABI = [
     "function treasuryContract() view returns (address)",
 
 
-    // -----------------------------------------------------
     // Настройка
-    // -----------------------------------------------------
 
     "function setDAO(address dao)",
 
     "function setTreasury(address treasury)",
 
 
-    // -----------------------------------------------------
     // Счётчики
-    // -----------------------------------------------------
 
     "function milestoneCount(uint256 requestId) view returns (uint256)",
 
     "function milestoneTotal(uint256 requestId) view returns (uint256)",
 
 
-    // -----------------------------------------------------
     // Создание и редактирование этапов
-    // -----------------------------------------------------
 
     "function addMilestone(uint256 requestId, string description, address recipient, uint256 amount)",
 
     "function updateMilestone(uint256 requestId, uint256 milestoneId, string description, address recipient, uint256 newAmount)",
 
 
-    // -----------------------------------------------------
     // Финансирование отдельного этапа
-    // -----------------------------------------------------
 
     "function fundMilestone(uint256 requestId, uint256 milestoneId)",
 
 
-    // -----------------------------------------------------
     // Доказательства выполнения
-    // -----------------------------------------------------
 
     "function submitMilestoneEvidence(uint256 requestId, uint256 milestoneId, string evidenceURI, bytes32 evidenceHash)",
 
 
-    // -----------------------------------------------------
     // Подтверждение выполнения
-    // -----------------------------------------------------
 
     "function approveMilestone(uint256 requestId, uint256 milestoneId)",
 
 
-    // -----------------------------------------------------
     // Данные этапа
-    // -----------------------------------------------------
 
     "function getMilestone(uint256 requestId, uint256 milestoneId) view returns (string description, address recipient, uint256 amount, string evidenceURI, bytes32 evidenceHash, uint256 approvalCount, bool evidenceSubmitted, bool released)",
 
     "function getMilestoneSummary(uint256 requestId) view returns (uint256 total, uint256 count)",
 
 
-    // -----------------------------------------------------
     // Статус финансирования этапа
-    // -----------------------------------------------------
 
     "function getMilestoneFundingStatus(uint256 requestId, uint256 milestoneId) view returns (bool funded, uint256 targetReserved, uint256 generalReserved, bool released)",
 
 
-    // -----------------------------------------------------
     // Проверка подтверждений валидаторов
-    // -----------------------------------------------------
 
     "function hasApprovedMilestone(uint256 requestId, uint256 milestoneId, address validator) view returns (bool)",
 
     "function hasValidatorApproved(uint256 requestId, uint256 milestoneId, address validator) view returns (bool)",
 
 
-    // -----------------------------------------------------
     // События настройки контрактов
-    // -----------------------------------------------------
 
     "event DAOUpdated(address indexed newAddress)",
 
     "event TreasuryUpdated(address indexed newAddress)",
 
 
-    // -----------------------------------------------------
     // События этапов
-    // -----------------------------------------------------
 
     "event MilestoneCreated(uint256 indexed requestId, uint256 indexed milestoneId, string description, address recipient, uint256 amount)",
 
@@ -603,6 +519,9 @@ const MILESTONES_ABI = [
 // 9. ABI RESCUENFT
 // =========================================================
 
+// RescueNFT остаётся ERC-721.
+// Это отдельные уникальные паспорта животных.
+
 const NFT_ABI = [
 
     "function ownerOf(uint256 tokenId) view returns (address)",
@@ -616,10 +535,25 @@ const NFT_ABI = [
 
 
 // =========================================================
-// 10. ABI RESCUEBADGES
+// 10. ABI RESCUEBADGES — ERC-1155
 // =========================================================
 
+// ВАЖНО:
+// RescueBadges теперь использует ERC-1155.
+// Поэтому здесь больше нет ERC-721 методов:
+// ownerOf(), tokenURI(), balanceOf(address), name(), symbol().
+//
+// ID бейджей:
+// 1 — FirstGoodDeed
+// 2 — RegularSupport
+// 3 — AnimalFriend
+// 4 — RescueHero
+
 const BADGES_ABI = [
+
+    // -----------------------------------------------------
+    // Основные параметры
+    // -----------------------------------------------------
 
     "function daoContract() view returns (address)",
 
@@ -627,7 +561,7 @@ const BADGES_ABI = [
 
 
     // -----------------------------------------------------
-    // Статистика
+    // Статистика пользователя
     // -----------------------------------------------------
 
     "function donationCount(address donor) view returns (uint256)",
@@ -638,7 +572,7 @@ const BADGES_ABI = [
 
 
     // -----------------------------------------------------
-    // Пожертвования
+    // Информация о пожертвованиях
     // -----------------------------------------------------
 
     "function donatedToRequest(address donor, uint256 requestId) view returns (bool)",
@@ -667,33 +601,57 @@ const BADGES_ABI = [
 
     "function getBadgeTokenId(address donor, uint8 badgeType) view returns (uint256)",
 
+    "function getBadgeBalance(address donor, uint8 badgeType) view returns (uint256)",
+
     "function claimRescueHeroBadge(uint256 requestId)",
 
 
     // -----------------------------------------------------
-    // ERC721
+    // Стандарт ERC-1155
     // -----------------------------------------------------
 
-    "function balanceOf(address owner) view returns (uint256)",
+    // Баланс конкретного типа бейджа у пользователя.
+    // Для нашей системы результат будет 0 или 1.
 
-    "function ownerOf(uint256 tokenId) view returns (address)",
+    "function balanceOf(address account, uint256 id) view returns (uint256)",
 
-    "function tokenURI(uint256 tokenId) view returns (string)",
+    // Балансы нескольких типов бейджей.
+    "function balanceOfBatch(address[] accounts, uint256[] ids) view returns (uint256[])",
 
-    "function name() view returns (string)",
+    // Метаданные конкретного типа бейджа.
+    "function uri(uint256 tokenId) view returns (string)",
 
-    "function symbol() view returns (string)",
+    // Проверка поддержки интерфейсов ERC-1155.
+    "function supportsInterface(bytes4 interfaceId) view returns (bool)",
+
+    // Разрешения на передачу запрещены в soulbound-контракте.
+    "function setApprovalForAll(address operator, bool approved)",
+
+    "function isApprovedForAll(address account, address operator) view returns (bool)",
 
 
     // -----------------------------------------------------
-    // События
+    // События RescueBadges
     // -----------------------------------------------------
 
     "event DonationRecorded(address indexed donor, uint256 indexed requestId, uint256 amount, uint256 donationCount)",
 
     "event BadgeAwarded(address indexed recipient, uint8 indexed badgeType, uint256 indexed tokenId)",
 
-    "event RequestMarkedCompleted(uint256 indexed requestId)"
+    "event RequestMarkedCompleted(uint256 indexed requestId)",
+
+
+    // -----------------------------------------------------
+    // Стандартные события ERC-1155
+    // -----------------------------------------------------
+
+    "event TransferSingle(address indexed operator, address indexed from, address indexed to, uint256 id, uint256 value)",
+
+    "event TransferBatch(address indexed operator, address indexed from, address indexed to, uint256[] ids, uint256[] values)",
+
+    "event ApprovalForAll(address indexed account, address indexed operator, bool approved)",
+
+    "event URI(string value, uint256 indexed id)"
 ];
 
 
@@ -708,3 +666,38 @@ function isConfiguredAddress(address) {
         address !== "0x0000000000000000000000000000000000000000"
     );
 }
+
+
+// =========================================================
+// 12. ТИПЫ БЕЙДЖЕЙ RESCUEBADGES
+// =========================================================
+
+// Значения соответствуют enum BadgeType в Solidity.
+// В Solidity enum начинается с нуля,
+// но ERC-1155 tokenId начинается с единицы.
+
+const BADGE_TYPES = {
+    FIRST_GOOD_DEED: 0,
+    REGULAR_SUPPORT: 1,
+    ANIMAL_FRIEND: 2,
+    RESCUE_HERO: 3
+};
+
+// ID токенов ERC-1155.
+// Используются при вызовах balanceOf() и uri().
+
+const BADGE_TOKEN_IDS = {
+    FIRST_GOOD_DEED: 1,
+    REGULAR_SUPPORT: 2,
+    ANIMAL_FRIEND: 3,
+    RESCUE_HERO: 4
+};
+
+// Подписи для отображения в интерфейсе.
+
+const BADGE_LABELS = {
+    [BADGE_TOKEN_IDS.FIRST_GOOD_DEED]: "Первое доброе дело",
+    [BADGE_TOKEN_IDS.REGULAR_SUPPORT]: "Постоянная поддержка",
+    [BADGE_TOKEN_IDS.ANIMAL_FRIEND]: "Друг животных",
+    [BADGE_TOKEN_IDS.RESCUE_HERO]: "Герой спасения"
+};

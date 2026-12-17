@@ -69,7 +69,7 @@
     </header>
 
 
-    <main>
+    <main class="validator-page">
 
         <!-- ================================================= -->
         <!-- ЗАГОЛОВОК -->
@@ -78,63 +78,104 @@
         <div class="page-header">
 
             <h1>
-                Администрирование и контроль выплат
+                Администрирование и валидаторы
             </h1>
 
             <p>
-                Администратор проверяет поступившие заявки,
-                принимает решение об их публикации и управляет
-                финансированием отдельных этапов помощи.
-                После публикации заявки доноры могут направлять
-                на неё целевые пожертвования.
-                Финансирование каждого этапа выполняется отдельно
-                с использованием доступных целевых пожертвований
-                и свободных средств общего фонда.
-                Валидаторы проверяют отчёты о выполнении
-                профинансированных этапов. Для выполнения выплаты
-                необходимы два подтверждения из трёх валидаторов.
+                Модерация заявок, финансирование этапов
+                и контроль выплат.
             </p>
 
         </div>
 
 
         <!-- ================================================= -->
-        <!-- ПОДКЛЮЧЕНИЕ К БЛОКЧЕЙНУ -->
+        <!-- ПОДКЛЮЧЕНИЕ -->
+        <!-- ================================================= -->
+
+        <div class="connection-bar">
+
+            <span
+                id="networkBadge"
+                class="badge badge-gray"
+            >
+                Проверка сети
+            </span>
+
+            <span id="connectionStatus">
+                Проверка подключения к локальной сети Geth...
+            </span>
+
+        </div>
+
+
+        <!-- ================================================= -->
+        <!-- СВОДКА -->
         <!-- ================================================= -->
 
         <section
-            class="box"
-            id="connectionInfo"
-            style="margin-bottom: 1.5rem;"
+            class="summary-strip"
+            aria-label="Сводка"
         >
 
-            <div class="row-between">
+            <div class="summary-item">
 
-                <div>
-
-                    <h3 style="margin-bottom: 0.35rem;">
-                        Подключение к блокчейну
-                    </h3>
-
-                    <p
-                        id="connectionStatus"
-                        style="
-                            font-size: 0.9rem;
-                            color: var(--text-muted);
-                            margin: 0;
-                        "
-                    >
-                        Проверка подключения к локальной сети Geth...
-                    </p>
-
-                </div>
-
-                <span
-                    id="networkBadge"
-                    class="badge badge-gray"
-                >
-                    Проверка сети
+                <span class="summary-label">
+                    Участники DAO
                 </span>
+
+                <strong
+                    class="summary-value"
+                    id="summaryMembers"
+                    title="В контракте нет счётчика участников"
+                >
+                    —
+                </strong>
+
+            </div>
+
+            <div class="summary-item">
+
+                <span class="summary-label">
+                    На модерации
+                </span>
+
+                <strong
+                    class="summary-value"
+                    id="summaryPendingModeration"
+                >
+                    —
+                </strong>
+
+            </div>
+
+            <div class="summary-item">
+
+                <span class="summary-label">
+                    На проверке
+                </span>
+
+                <strong
+                    class="summary-value"
+                    id="summaryPendingValidation"
+                >
+                    —
+                </strong>
+
+            </div>
+
+            <div class="summary-item">
+
+                <span class="summary-label">
+                    Записей в истории
+                </span>
+
+                <strong
+                    class="summary-value"
+                    id="summaryHistory"
+                >
+                    —
+                </strong>
 
             </div>
 
@@ -147,72 +188,43 @@
 
         <section
             id="adminPanel"
-            class="box"
-            style="display: none; margin-bottom: 1.5rem;"
+            class="validator-section"
+            style="display: none;"
         >
 
-            <h2>
-                Панель администратора
-            </h2>
+            <div class="section-head">
 
-            <p
-                style="
-                    font-size: 0.9rem;
-                    color: var(--text-muted);
-                    margin-bottom: 1rem;
-                "
-            >
-                Администратор управляет участниками DAO,
-                проверяет поступившие заявки и принимает решение
-                об их публикации. После публикации заявки становятся
-                доступны для целевых пожертвований.
-                Администратор также управляет выделением средств
-                на отдельные этапы помощи.
-            </p>
+                <h2>
+                    Панель администратора
+                </h2>
 
-
-            <!-- ============================================= -->
-            <!-- РЕГИСТРАЦИЯ УЧАСТНИКА -->
-            <!-- ============================================= -->
-
-            <div
-                style="
-                    padding: 1rem;
-                    border: 1px solid var(--border);
-                    border-radius: 0.6rem;
-                    margin-bottom: 1.5rem;
-                "
-            >
-
-                <h3 style="margin-top: 0;">
-                    Регистрация участника DAO
-                </h3>
-
-                <p
-                    style="
-                        font-size: 0.85rem;
-                        color: var(--text-muted);
-                    "
-                >
-                    Укажите Ethereum-адрес пользователя,
-                    которому необходимо предоставить статус
-                    участника DAO.
+                <p class="section-hint">
+                    Участники DAO, модерация заявок
+                    и финансирование этапов.
                 </p>
 
-                <div
-                    style="
-                        display: flex;
-                        gap: 0.75rem;
-                        flex-wrap: wrap;
-                    "
-                >
+            </div>
+
+
+            <!-- УЧАСТНИКИ DAO -->
+
+            <div class="validator-block">
+
+                <h3>
+                    Участники DAO
+                </h3>
+
+                <p class="section-hint">
+                    Выдайте адресу статус участника DAO.
+                </p>
+
+                <div class="inline-form">
 
                     <input
                         type="text"
                         id="newMemberAddress"
-                        placeholder="0x... адрес кошелька участника DAO"
+                        placeholder="0x... адрес кошелька"
                         autocomplete="off"
-                        style="flex: 1; min-width: 260px;"
                     >
 
                     <button
@@ -220,7 +232,7 @@
                         class="btn btn-primary"
                         onclick="registerMember()"
                     >
-                        Зарегистрировать участника
+                        Зарегистрировать
                     </button>
 
                 </div>
@@ -228,205 +240,34 @@
             </div>
 
 
-            <!-- ============================================= -->
-            <!-- МОДЕРАЦИЯ ЗАЯВОК -->
-            <!-- ============================================= -->
+            <!-- МОДЕРАЦИЯ -->
 
-            <div
-                style="
-                    padding: 1rem;
-                    border: 1px solid var(--border);
-                    border-radius: 0.6rem;
-                    margin-bottom: 1.5rem;
-                "
-            >
+            <div class="validator-block">
 
-                <div class="row-between" style="flex-wrap: wrap;">
+                <div class="section-head row-between">
 
-                    <h3 style="margin: 0;">
-                        Модерация заявок
-                    </h3>
+                    <div>
+
+                        <h3>
+                            Модерация заявок
+                        </h3>
+
+                        <p class="section-hint">
+                            Проверьте сведения о животном, документы
+                            и бюджет этапов перед публикацией.
+                        </p>
+
+                    </div>
 
                     <button
                         type="button"
-                        class="btn btn-outline"
+                        class="btn btn-outline btn-small"
                         onclick="loadAdminModerationQueue()"
                     >
-                        Обновить очередь
+                        Обновить
                     </button>
 
                 </div>
-
-                <p
-                    style="
-                        font-size: 0.9rem;
-                        color: var(--text-muted);
-                        margin: 0.75rem 0 1rem;
-                    "
-                >
-                    Здесь отображаются заявки, ожидающие проверки
-                    администратора, а также заявки, возвращённые
-                    заявителям на доработку. Необходимо изучить
-                    сведения о животном, подтверждающие материалы,
-                    запрашиваемую сумму и план этапов финансирования.
-                </p>
-
-
-                <!-- ПОРЯДОК МОДЕРАЦИИ -->
-
-                <div
-                    style="
-                        padding: 0.85rem;
-                        background: var(--bg);
-                        border: 1px solid var(--border);
-                        border-radius: 0.6rem;
-                        margin-bottom: 1rem;
-                    "
-                >
-
-                    <strong>
-                        Порядок модерации:
-                    </strong>
-
-                    <ol
-                        style="
-                            font-size: 0.85rem;
-                            color: var(--text-muted);
-                            padding-left: 1.25rem;
-                            margin-bottom: 0;
-                        "
-                    >
-
-                        <li>
-                            Заявитель создаёт заявку, которая получает
-                            статус «На проверке».
-                        </li>
-
-                        <li>
-                            Администратор изучает сведения о животном,
-                            подтверждающие материалы и запрашиваемую сумму.
-                        </li>
-
-                        <li>
-                            Администратор проверяет наличие этапов
-                            финансирования и соответствие их общей суммы
-                            запрашиваемой сумме заявки.
-                        </li>
-
-                        <li>
-                            Если информация неполная или требует уточнения,
-                            администратор возвращает заявку заявителю
-                            на доработку с указанием причины и перечня
-                            необходимых изменений.
-                        </li>
-
-                        <li>
-                            Причина возврата сохраняется в смарт-контракте
-                            и отображается заявителю на странице
-                            подробной информации о заявке.
-                        </li>
-
-                        <li>
-                            После устранения замечаний заявитель
-                            повторно отправляет заявку на проверку.
-                        </li>
-
-                        <li>
-                            Если заявка соответствует требованиям,
-                            администратор одобряет и публикует её.
-                            После публикации становятся доступны
-                            целевые пожертвования.
-                        </li>
-
-                    </ol>
-
-                </div>
-
-
-                <!-- ПОЯСНЕНИЕ О ЗАПРОСЕ ИЗМЕНЕНИЙ -->
-
-                <div
-                    style="
-                        padding: 0.85rem;
-                        background: #fff7ed;
-                        border: 1px solid #fed7aa;
-                        border-radius: 0.6rem;
-                        margin-bottom: 1rem;
-                    "
-                >
-
-                    <strong style="font-size: 0.9rem;">
-                        Запрос на внесение изменений
-                    </strong>
-
-                    <p
-                        style="
-                            font-size: 0.85rem;
-                            color: var(--text-muted);
-                            margin: 0.5rem 0 0;
-                        "
-                    >
-                        При возврате заявки на доработку администратору
-                        необходимо указать текстовую причину решения.
-                        В комментарии следует конкретно описать,
-                        какие сведения необходимо уточнить,
-                        какие документы добавить или какие этапы
-                        финансирования требуется исправить.
-                        Комментарий сохраняется в блокчейне и доступен
-                        заявителю на странице его заявки.
-                    </p>
-
-                    <p
-                        style="
-                            font-size: 0.85rem;
-                            color: var(--text-muted);
-                            margin: 0.5rem 0 0;
-                        "
-                    >
-                        После повторной отправки заявки на проверку
-                        ранее сохранённый комментарий остаётся частью
-                        истории заявки до появления нового запроса
-                        на внесение изменений.
-                    </p>
-
-                </div>
-
-
-                <!-- ПОЯСНЕНИЕ О ПУБЛИКАЦИИ -->
-
-                <div
-                    style="
-                        padding: 0.85rem;
-                        background: var(--bg-secondary, #f8fafc);
-                        border: 1px solid var(--border);
-                        border-radius: 0.6rem;
-                        margin-bottom: 1rem;
-                    "
-                >
-
-                    <strong style="font-size: 0.9rem;">
-                        Решение администратора
-                    </strong>
-
-                    <p
-                        style="
-                            font-size: 0.85rem;
-                            color: var(--text-muted);
-                            margin: 0.5rem 0 0;
-                        "
-                    >
-                        Публикация означает, что заявка прошла
-                        предварительную проверку администратора
-                        и может принимать целевые пожертвования.
-                        Сам факт публикации не означает, что вся
-                        необходимая сумма уже собрана или
-                        зарезервирована для выплаты.
-                    </p>
-
-                </div>
-
-
-                <!-- ОЧЕРЕДЬ ЗАЯВОК -->
 
                 <div
                     id="adminModerationQueue"
@@ -434,7 +275,7 @@
                     aria-busy="true"
                 >
 
-                    <p style="color: var(--text-muted);">
+                    <p class="section-empty">
                         Загрузка заявок на модерацию...
                     </p>
 
@@ -443,141 +284,36 @@
             </div>
 
 
-            <!-- ============================================= -->
-            <!-- ФИНАНСИРОВАНИЕ ЭТАПОВ -->
-            <!-- ============================================= -->
+            <!-- ФИНАНСИРОВАНИЕ -->
 
-            <div
-                style="
-                    padding: 1rem;
-                    border: 1px solid var(--border);
-                    border-radius: 0.6rem;
-                "
-            >
+            <div class="validator-block">
 
-                <div class="row-between" style="flex-wrap: wrap;">
+                <div class="section-head row-between">
 
-                    <h3 style="margin: 0;">
-                        Финансирование этапов помощи
-                    </h3>
+                    <div>
+
+                        <h3>
+                            Финансирование этапов
+                        </h3>
+
+                        <p class="section-hint">
+                            Финансируйте этапы за счёт целевых
+                            пожертвований и свободных средств
+                            общего фонда. Целевые средства
+                            используются первыми.
+                        </p>
+
+                    </div>
 
                     <button
                         type="button"
-                        class="btn btn-outline"
-                        onclick="loadAdminFundingQueue()"
+                        class="btn btn-outline btn-small"
+                        onclick="loadValidatorQueue()"
                     >
-                        Обновить список
+                        Обновить
                     </button>
 
                 </div>
-
-                <p
-                    style="
-                        font-size: 0.9rem;
-                        color: var(--text-muted);
-                        margin: 0.75rem 0 1rem;
-                    "
-                >
-                    Здесь отображаются этапы опубликованных заявок,
-                    для которых ещё не выполнено полное финансирование.
-                    Администратор может отдельно выделить средства
-                    на каждый этап с учётом доступных целевых
-                    пожертвований и свободного остатка общего фонда.
-                </p>
-
-
-                <!-- ПОРЯДОК ФИНАНСИРОВАНИЯ -->
-
-                <div
-                    style="
-                        padding: 0.85rem;
-                        background: var(--bg-secondary, #f8fafc);
-                        border: 1px solid var(--border);
-                        border-radius: 0.6rem;
-                        margin-bottom: 1rem;
-                    "
-                >
-
-                    <strong>
-                        Порядок финансирования:
-                    </strong>
-
-                    <ol
-                        style="
-                            font-size: 0.85rem;
-                            color: var(--text-muted);
-                            padding-left: 1.25rem;
-                            margin-bottom: 0;
-                        "
-                    >
-
-                        <li>
-                            После публикации заявки доноры могут
-                            направлять на неё целевые пожертвования.
-                        </li>
-
-                        <li>
-                            Целевые пожертвования учитываются отдельно
-                            от средств общего фонда.
-                        </li>
-
-                        <li>
-                            Администратор выбирает отдельный этап
-                            и запускает его финансирование.
-                        </li>
-
-                        <li>
-                            Сначала используются доступные целевые
-                            пожертвования, затем при необходимости
-                            недостающая сумма выделяется из общего фонда.
-                        </li>
-
-                        <li>
-                            Если доступных средств недостаточно
-                            для полного финансирования этапа,
-                            операция не выполняется. Администратор
-                            сможет повторить её после поступления средств.
-                        </li>
-
-                    </ol>
-
-                </div>
-
-
-                <!-- ПОЯСНЕНИЕ О РЕЗЕРВИРОВАНИИ -->
-
-                <div
-                    style="
-                        padding: 0.85rem;
-                        background: var(--bg);
-                        border-radius: 0.6rem;
-                        margin-bottom: 1rem;
-                    "
-                >
-
-                    <strong style="font-size: 0.9rem;">
-                        Важно о резервировании средств
-                    </strong>
-
-                    <p
-                        style="
-                            font-size: 0.85rem;
-                            color: var(--text-muted);
-                            margin: 0.5rem 0 0;
-                        "
-                    >
-                        Одобрение и публикация заявки не означают
-                        автоматического резервирования всей
-                        запрашиваемой суммы. Средства закрепляются
-                        за конкретным этапом только после успешного
-                        выполнения операции финансирования
-                        в смарт-контракте.
-                    </p>
-
-                </div>
-
-
-                <!-- ОЧЕРЕДЬ ФИНАНСИРОВАНИЯ -->
 
                 <div
                     id="adminFundingQueue"
@@ -585,7 +321,7 @@
                     aria-busy="true"
                 >
 
-                    <p style="color: var(--text-muted);">
+                    <p class="section-empty">
                         Загрузка этапов для финансирования...
                     </p>
 
@@ -597,20 +333,31 @@
 
 
         <!-- ================================================= -->
-        <!-- ОЧЕРЕДЬ ЭТАПОВ ДЛЯ ВАЛИДАТОРОВ -->
+        <!-- ЭТАПЫ НА ПРОВЕРКЕ -->
         <!-- ================================================= -->
 
-        <section class="box">
+        <section class="validator-section">
 
-            <div class="row-between">
+            <div class="section-head row-between">
 
-                <h2>
-                    Этапы на проверке валидаторами
-                </h2>
+                <div>
+
+                    <h2>
+                        Этапы на проверке
+                    </h2>
+
+                    <p class="section-hint">
+                        Валидаторы проверяют отчёты
+                        по профинансированным этапам.
+                        Для выплаты необходимы два
+                        подтверждения из трёх.
+                    </p>
+
+                </div>
 
                 <button
                     type="button"
-                    class="btn btn-outline"
+                    class="btn btn-outline btn-small"
                     onclick="loadValidatorQueue()"
                 >
                     Обновить
@@ -618,123 +365,13 @@
 
             </div>
 
-            <p
-                style="
-                    font-size: 0.9rem;
-                    color: var(--text-muted);
-                    margin-bottom: 1rem;
-                "
-            >
-                Здесь отображаются профинансированные этапы
-                опубликованных заявок, по которым заявитель
-                представил отчёт о выполнении. Валидаторы могут
-                ознакомиться с подтверждающими материалами
-                и независимо принять решение о подтверждении выплаты.
-            </p>
-
-
-            <!-- МЕХАНИЗМ ПОДТВЕРЖДЕНИЯ -->
-
-            <div
-                style="
-                    padding: 0.85rem;
-                    background: var(--bg);
-                    border: 1px solid var(--border);
-                    border-radius: 0.6rem;
-                    margin-bottom: 1rem;
-                "
-            >
-
-                <strong>
-                    Механизм подтверждения:
-                </strong>
-
-                <p
-                    style="
-                        margin: 0.5rem 0 0;
-                        font-size: 0.9rem;
-                    "
-                >
-                    Для выполнения выплаты необходимы два
-                    подтверждения из трёх валидаторов (2/3).
-                    Подтверждения должны поступить от разных
-                    валидаторов.
-                </p>
-
-            </div>
-
-
-            <!-- ПОРЯДОК ПРОВЕРКИ -->
-
-            <div
-                style="
-                    padding: 0.85rem;
-                    background: var(--bg-secondary, #f8fafc);
-                    border-radius: 0.6rem;
-                    margin-bottom: 1rem;
-                "
-            >
-
-                <strong style="font-size: 0.9rem;">
-                    Порядок проверки
-                </strong>
-
-                <ol
-                    style="
-                        font-size: 0.85rem;
-                        color: var(--text-muted);
-                        padding-left: 1.25rem;
-                        margin-top: 0.6rem;
-                        margin-bottom: 0;
-                    "
-                >
-
-                    <li>
-                        Администратор резервирует необходимые
-                        средства для отдельного этапа.
-                    </li>
-
-                    <li>
-                        Заявитель выполняет соответствующий этап
-                        и представляет отчёт с подтверждающими
-                        материалами.
-                    </li>
-
-                    <li>
-                        Валидаторы изучают представленные материалы
-                        и независимо принимают решение.
-                    </li>
-
-                    <li>
-                        Один и тот же валидатор не может предоставить
-                        несколько подтверждений для одного этапа.
-                    </li>
-
-                    <li>
-                        После получения двух подтверждений
-                        от разных валидаторов смарт-контракт
-                        выполняет выплату получателю этапа.
-                    </li>
-
-                    <li>
-                        Информация о подтверждениях и выплате
-                        сохраняется в блокчейне.
-                    </li>
-
-                </ol>
-
-            </div>
-
-
-            <!-- ОЧЕРЕДЬ ВАЛИДАТОРОВ -->
-
             <div
                 id="milestonesQueue"
                 aria-live="polite"
                 aria-busy="true"
             >
 
-                <p>
+                <p class="section-empty">
                     Загрузка этапов из блокчейна...
                 </p>
 
@@ -747,66 +384,116 @@
         <!-- ИСТОРИЯ ОПЕРАЦИЙ -->
         <!-- ================================================= -->
 
-        <section class="box">
+        <section class="validator-section">
 
-            <div class="row-between" style="flex-wrap: wrap;">
+            <div class="section-head row-between">
 
-                <h2>
-                    Прозрачная история операций RescueDAO
-                </h2>
+                <div>
+
+                    <h2>
+                        История операций
+                    </h2>
+
+                    <p class="section-hint">
+                        События контрактов RescueDAO, Treasury
+                        и Milestones. Раскройте запись, чтобы
+                        увидеть транзакцию, адрес контракта
+                        и блок.
+                    </p>
+
+                </div>
 
                 <button
                     type="button"
-                    class="btn btn-outline"
+                    class="btn btn-outline btn-small"
                     onclick="loadAuditHistory()"
                 >
-                    Обновить историю
+                    Обновить
                 </button>
 
             </div>
 
-            <p
-                style="
-                    font-size: 0.9rem;
-                    color: var(--text-muted);
-                    margin-bottom: 1rem;
-                "
-            >
-                Журнал содержит события, зарегистрированные
-                в блокчейне: пополнения общего фонда, создание
-                и изменение заявок, результаты модерации,
-                публикацию заявок, целевые пожертвования,
-                финансирование и резервирование этапов,
-                подтверждения валидаторов и выплаты получателям.
-            </p>
 
-
-            <!-- ИНФОРМАЦИЯ ОБ АУДИТЕ -->
+            <!-- ФИЛЬТРЫ -->
 
             <div
-                style="
-                    padding: 0.85rem;
-                    background: var(--bg-secondary, #f8fafc);
-                    border-radius: 0.6rem;
-                    margin-bottom: 1rem;
-                "
+                id="auditFilters"
+                class="audit-filters"
+                role="group"
+                aria-label="Фильтр истории"
             >
 
-                <p
-                    style="
-                        font-size: 0.85rem;
-                        color: var(--text-muted);
-                        margin: 0;
-                    "
+                <button
+                    type="button"
+                    class="filter-chip active"
+                    data-filter="all"
+                    onclick="setAuditFilter('all')"
                 >
-                    Данные журнала формируются на основе событий
-                    смарт-контрактов. Это позволяет проследить
-                    последовательность действий, связанных
-                    с рассмотрением заявок, поступлением средств,
-                    проверкой этапов и выполнением выплат,
-                    а также проверить результаты операций
-                    непосредственно в блокчейне.
-                </p>
+                    Все
+                </button>
+
+                <button
+                    type="button"
+                    class="filter-chip"
+                    data-filter="requests"
+                    onclick="setAuditFilter('requests')"
+                >
+                    Заявки
+                </button>
+
+                <button
+                    type="button"
+                    class="filter-chip"
+                    data-filter="stages"
+                    onclick="setAuditFilter('stages')"
+                >
+                    Этапы
+                </button>
+
+                <button
+                    type="button"
+                    class="filter-chip"
+                    data-filter="donations"
+                    onclick="setAuditFilter('donations')"
+                >
+                    Пожертвования
+                </button>
+
+                <button
+                    type="button"
+                    class="filter-chip"
+                    data-filter="financing"
+                    onclick="setAuditFilter('financing')"
+                >
+                    Финансирование
+                </button>
+
+                <button
+                    type="button"
+                    class="filter-chip"
+                    data-filter="validation"
+                    onclick="setAuditFilter('validation')"
+                >
+                    Проверка
+                </button>
+
+                <button
+                    type="button"
+                    class="filter-chip"
+                    data-filter="payouts"
+                    onclick="setAuditFilter('payouts')"
+                >
+                    Выплаты
+                </button>
+
+                <button
+                    type="button"
+                    class="filter-chip"
+                    data-filter="passport"
+                    onclick="setAuditFilter('passport')"
+                >
+                    Паспорта
+                </button>
 
             </div>
 
@@ -818,7 +505,7 @@
                 aria-live="polite"
             >
 
-                <p>
+                <p class="section-empty">
                     Загрузка событий из блокчейна...
                 </p>
 
@@ -860,8 +547,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.1/ethers.umd.min.js"></script>
 
     <script src="js/config.js"></script>
-    <script src="js/wallet.js"></script>
-    <script src="js/validator.js"></script>
+    <script src="js/wallet.js?v=20261215-4"></script>
+    <script src="js/validator.js?v=20261215-3"></script>
 
 
     <!-- ===================================================== -->

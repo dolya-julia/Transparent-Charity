@@ -362,8 +362,7 @@ async function loadRequestDetails() {
 
         let meta = {
             photoUrl: "",
-            docUrl: "",
-            fullStory: ""
+            docUrl: ""
         };
 
         try {
@@ -638,7 +637,7 @@ async function loadRequestDetails() {
                         </h3>
 
                         <p style="margin:0.5rem 0; color:#334155;">
-                            ${escapeHtml(meta.fullStory || info.description)}
+                            ${escapeHtml(info.description)}
                         </p>
 
                         <div

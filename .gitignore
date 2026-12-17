@@ -5,3 +5,12 @@ backend/node_modules/
 .env.*
 !.env.example
 "@ | Add-Content -Path .gitignore -Encoding UTF8
+
+# Пользовательские загруженные файлы
+/backend/uploads/
+
+# Резервные копии данных
+/backend/data.before-request3-recovery.json
+
+# Резервные копии
+/backend/data.*.json

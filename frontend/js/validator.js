@@ -104,6 +104,147 @@ function formatEth(value) {
 }
 
 
+function setSummaryValue(id, value) {
+    const element = document.getElementById(id);
+
+    if (!element) return;
+
+    element.textContent = String(value);
+}
+
+
+function formatEventDate(timestamp) {
+    if (!timestamp) return "Дата неизвестна";
+
+    return new Date(Number(timestamp) * 1000).toLocaleString(
+        "ru-RU",
+        {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit"
+        }
+    );
+}
+
+
+function getSafePhotoUrl(value) {
+    if (!value) return "";
+
+    try {
+        const url = new URL(String(value));
+
+        if (
+            url.protocol !== "http:" &&
+            url.protocol !== "https:"
+        ) {
+            return "";
+        }
+
+        return url.href;
+
+    } catch (err) {
+        return "";
+    }
+}
+
+
+async function fetchRequestMetadata(requestId, chainKey) {
+    if (typeof API_URL === "undefined") {
+        return null;
+    }
+
+    try {
+        const chainKeyQuery = chainKey
+            ? `?chainKey=${encodeURIComponent(chainKey)}`
+            : "?chainKey=";
+
+        const response = await fetch(
+            `${API_URL}/requests/${encodeURIComponent(requestId)}${chainKeyQuery}`,
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            return null;
+        }
+
+        const payload = await response.json();
+
+        return payload.data || payload || null;
+
+    } catch (err) {
+        console.warn(
+            `Не удалось загрузить метаданные заявки #${requestId}:`,
+            err
+        );
+
+        return null;
+    }
+}
+
+
+let auditEventsCache = [];
+let auditFilter = "all";
+
+const AUDIT_FILTER_TYPES = {
+    requests: [
+        "request-created",
+        "request-updated",
+        "request-changes",
+        "request-resubmitted",
+        "request-published",
+        "request-rejected",
+        "request-completed",
+        "request-cancelled"
+    ],
+
+    stages: [
+        "milestone-created",
+        "milestone-updated",
+        "milestone-funded",
+        "evidence-submitted",
+        "milestone-approved",
+        "funds-released",
+        "milestone-funds-released",
+        "funds-released-source",
+        "target-reserved",
+        "general-reserved",
+        "reservation-released"
+    ],
+
+    donations: [
+        "general-donation",
+        "request-donation",
+        "treasury-general-donation",
+        "treasury-request-donation"
+    ],
+
+    financing: [
+        "target-reserved",
+        "general-reserved",
+        "target-reassigned",
+        "reservation-released",
+        "milestone-funded"
+    ],
+
+    validation: [
+        "evidence-submitted",
+        "milestone-approved"
+    ],
+
+    payouts: [
+        "funds-released",
+        "funds-released-source",
+        "milestone-funds-released"
+    ],
+
+    passport: [
+        "passport-minted"
+    ]
+};
+
+
 function ensureWallet() {
     if (!signer) {
         throw new Error("Сначала подключите MetaMask.");
@@ -485,10 +626,12 @@ async function loadAdminModerationQueue() {
 
         if (requestCount === 0) {
             container.innerHTML = `
-                <p style="color:var(--text-muted);">
+                <p class="section-empty">
                     Заявок пока нет.
                 </p>
             `;
+
+            setSummaryValue("summaryPendingModeration", 0);
 
             return;
         }
@@ -522,13 +665,31 @@ async function loadAdminModerationQueue() {
 
         if (requests.length === 0) {
             container.innerHTML = `
-                <p style="color:var(--text-muted);">
+                <p class="section-empty">
                     Заявок, ожидающих модерации, нет.
                 </p>
             `;
 
+            setSummaryValue("summaryPendingModeration", 0);
+
             return;
         }
+
+        const currentChainKey = await getChainKey();
+
+        await Promise.all(
+            requests.map(async request => {
+                const meta =
+                    await fetchRequestMetadata(
+                        request.id,
+                        currentChainKey
+                    );
+
+                request.photoUrl = getSafePhotoUrl(
+                    meta?.photoUrl
+                );
+            })
+        );
 
         container.innerHTML = requests.map(request => {
             const isUnderReview =
@@ -559,25 +720,62 @@ async function loadAdminModerationQueue() {
             const hasMilestones =
                 Number(request.milestoneCount) > 0;
 
-            // Причина возврата заявки.
+            const publishDisabled =
+                !hasMilestones || !milestonesMatch;
+
+            const photoUrl = request.photoUrl || "";
+
+            const photoHtml = photoUrl
+                ? `
+                    <div class="admin-card-photo">
+
+                        <img
+                            src="${escapeHtml(photoUrl)}"
+                            alt="${escapeHtml(
+                                request.animalName || "Животное"
+                            )}"
+                            loading="lazy"
+                            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                        >
+
+                        <span
+                            class="admin-photo-placeholder"
+                            style="display:none;"
+                        >
+                            🐾
+                        </span>
+
+                    </div>
+                `
+                : `
+                    <div class="admin-card-photo">
+                        <span class="admin-photo-placeholder">
+                            🐾
+                        </span>
+                    </div>
+                `;
+
+            const evidenceHtml = hasEvidence
+                ? `
+                    <a
+                        href="${escapeHtml(request.evidenceURI)}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        Открыть документ
+                    </a>
+                `
+                : "Не приложен";
+
             const reasonHtml =
                 request.changeRequestReason.trim() !== ""
                     ? `
-                        <div style="
-                            margin-top:0.75rem;
-                            padding:0.85rem;
-                            border-left:3px solid #d97706;
-                            background:rgba(217,119,6,0.08);
-                            border-radius:0.35rem;
-                        ">
+                        <div class="compact-reason">
                             <strong>
-                                Причина возврата на доработку:
+                                Причина возврата:
                             </strong>
 
-                            <div style="
-                                margin-top:0.35rem;
-                                white-space:pre-wrap;
-                            ">
+                            <div>
                                 ${escapeHtml(
                                     request.changeRequestReason
                                 )}
@@ -587,238 +785,224 @@ async function loadAdminModerationQueue() {
                     : (
                         !isUnderReview
                             ? `
-                                <p style="
-                                    color:var(--text-muted);
-                                    font-size:0.85rem;
-                                    margin-top:0.5rem;
-                                ">
-                                    Причина возврата не указана
-                                    или отсутствует в сохранённых данных.
+                                <p class="section-hint">
+                                    Причина возврата не указана.
                                 </p>
                             `
                             : ""
                     );
 
+            const actionsHtml = isUnderReview
+                ? `
+                    <button
+                        type="button"
+                        class="btn btn-primary btn-small"
+                        onclick="publishAdminRequest(${request.id})"
+                        ${publishDisabled ? "disabled" : ""}
+                    >
+                        Одобрить и опубликовать
+                    </button>
+
+                    <button
+                        type="button"
+                        class="btn btn-outline btn-small"
+                        onclick="requestAdminChanges(${request.id})"
+                    >
+                        На доработку
+                    </button>
+
+                    <button
+                        type="button"
+                        class="btn btn-outline btn-small btn-danger-outline"
+                        onclick="rejectAdminRequest(${request.id})"
+                    >
+                        Отклонить
+                    </button>
+                `
+                : `
+                    <span class="badge badge-yellow">
+                        Ожидает повторной отправки
+                    </span>
+
+                    <button
+                        type="button"
+                        class="btn btn-outline btn-small btn-danger-outline"
+                        onclick="rejectAdminRequest(${request.id})"
+                    >
+                        Отклонить
+                    </button>
+                `;
+
             return `
-                <div class="list-item admin-request-item">
-                    <div style="width:100%;">
+                <article class="compact-card">
 
-                        <div style="
-                            display:flex;
-                            gap:0.5rem;
-                            flex-wrap:wrap;
-                            margin-bottom:0.75rem;
-                        ">
-                            <span class="badge badge-blue">
-                                Заявка #${request.id}
-                            </span>
+                    <div class="compact-card-head">
 
-                            <span class="badge ${statusClass}">
-                                ${statusText}
-                            </span>
-                        </div>
+                        <div class="admin-card-main">
 
-                        <h3 style="margin:0 0 0.5rem;">
-                            ${escapeHtml(
-                                request.animalName || "Без названия"
-                            )}
-                        </h3>
+                            ${photoHtml}
 
-                        <div style="margin-bottom:0.4rem;">
-                            <strong>Запрашиваемая сумма:</strong>
-                            ${escapeHtml(
-                                formatEth(request.requestedAmount)
-                            )} ETH
-                        </div>
+                            <div class="compact-title-block">
 
-                        <div style="margin-bottom:0.4rem;">
-                            <strong>Заявитель:</strong>
+                                <div class="compact-card-title">
 
-                            <span class="mono">
-                                ${escapeHtml(
-                                    formatAddress(request.requester)
-                                )}
-                            </span>
-                        </div>
+                                    <span class="badge badge-blue">
+                                        Заявка #${request.id}
+                                    </span>
 
-                        <div style="margin-bottom:0.4rem;">
-                            <strong>Описание:</strong>
+                                    <strong>
+                                        ${escapeHtml(
+                                            request.animalName ||
+                                            "Без названия"
+                                        )}
+                                    </strong>
 
-                            <div style="margin-top:0.25rem;">
-                                ${escapeHtml(
-                                    request.description ||
-                                    "Описание отсутствует"
-                                )}
+                                    <span class="badge ${statusClass}">
+                                        ${statusText}
+                                    </span>
+
+                                </div>
+
+                                <div class="compact-meta">
+
+                                    <span>
+                                        Сумма
+                                        <strong>
+                                            ${escapeHtml(
+                                                formatEth(
+                                                    request.requestedAmount
+                                                )
+                                            )} ETH
+                                        </strong>
+                                    </span>
+
+                                    <span>
+                                        Этапы
+                                        <strong>
+                                            ${Number(request.milestoneCount)}
+                                        </strong>
+                                        ·
+                                        ${escapeHtml(
+                                            formatEth(request.milestoneTotal)
+                                        )} ETH
+                                    </span>
+
+                                    <span>
+                                        Заявитель
+                                        <strong class="mono">
+                                            ${escapeHtml(
+                                                formatAddress(
+                                                    request.requester
+                                                )
+                                            )}
+                                        </strong>
+                                    </span>
+
+                                </div>
+
                             </div>
+
+                        </div>
+
+                        <div class="compact-actions">
+                            ${actionsHtml}
+                        </div>
+
+                    </div>
+
+                    ${
+                        isUnderReview && publishDisabled
+                            ? `
+                                <p class="compact-note">
+                                    Для публикации добавьте этапы
+                                    и приведите их сумму к сумме заявки.
+                                </p>
+                            `
+                            : ""
+                    }
+
+                    <details class="compact-details">
+
+                        <summary>
+                            Подробности
+                        </summary>
+
+                        <p class="compact-description">
+                            ${escapeHtml(
+                                request.description ||
+                                "Описание отсутствует"
+                            )}
+                        </p>
+
+                        <div class="compact-facts">
+
+                            <div>
+                                <span>Документ</span>
+                                <span>${evidenceHtml}</span>
+                            </div>
+
+                            <div>
+                                <span>Сумма этапов</span>
+                                <span>
+                                    ${escapeHtml(
+                                        formatEth(request.milestoneTotal)
+                                    )} ETH
+
+                                    ${
+                                        !hasMilestones
+                                            ? `
+                                                <span class="badge badge-yellow">
+                                                    Этапы не добавлены
+                                                </span>
+                                            `
+                                            : milestonesMatch
+                                                ? `
+                                                    <span class="badge badge-green">
+                                                        Сумма совпадает
+                                                    </span>
+                                                `
+                                                : `
+                                                    <span class="badge badge-red">
+                                                        Сумма не совпадает
+                                                    </span>
+                                                `
+                                    }
+                                </span>
+                            </div>
+
+                            ${
+                                hasHash
+                                    ? `
+                                        <div class="compact-fact-wide">
+                                            <span>Хеш документа</span>
+                                            <span class="mono">
+                                                ${escapeHtml(
+                                                    request.evidenceHash
+                                                )}
+                                            </span>
+                                        </div>
+                                    `
+                                    : ""
+                            }
+
                         </div>
 
                         ${reasonHtml}
 
-                        <div style="margin-bottom:0.4rem;">
-                            <strong>Количество этапов:</strong>
-                            ${Number(request.milestoneCount)}
-                        </div>
+                    </details>
 
-                        <div style="margin-bottom:0.4rem;">
-                            <strong>Сумма этапов:</strong>
-
-                            ${escapeHtml(
-                                formatEth(request.milestoneTotal)
-                            )} ETH
-
-                            ${
-                                !hasMilestones
-                                    ? `
-                                        <span class="badge badge-yellow">
-                                            Этапы не добавлены
-                                        </span>
-                                    `
-                                    : milestonesMatch
-                                        ? `
-                                            <span class="badge badge-green">
-                                                Сумма совпадает
-                                            </span>
-                                        `
-                                        : `
-                                            <span class="badge badge-red">
-                                                Сумма не совпадает
-                                            </span>
-                                        `
-                            }
-                        </div>
-
-                        <div style="margin-bottom:0.4rem;">
-                            <strong>Подтверждающие материалы:</strong>
-
-                            ${
-                                hasEvidence
-                                    ? `
-                                        <a
-                                            href="${escapeHtml(
-                                                request.evidenceURI
-                                            )}"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                        >
-                                            Открыть материалы
-                                        </a>
-                                    `
-                                    : `<span>Не приложены</span>`
-                            }
-                        </div>
-
-                        ${
-                            hasHash
-                                ? `
-                                    <div
-                                        class="mono"
-                                        style="word-break:break-all;"
-                                    >
-                                        <strong>Хеш материалов:</strong>
-                                        ${escapeHtml(
-                                            request.evidenceHash
-                                        )}
-                                    </div>
-                                `
-                                : ""
-                        }
-
-                        ${
-                            isUnderReview
-                                ? `
-                                    <div style="
-                                        display:flex;
-                                        gap:0.75rem;
-                                        flex-wrap:wrap;
-                                        margin-top:1rem;
-                                        padding-top:1rem;
-                                        border-top:1px solid var(--border);
-                                    ">
-
-                                        <button
-                                            type="button"
-                                            class="btn btn-primary"
-                                            onclick="publishAdminRequest(${request.id})"
-                                            ${
-                                                !hasMilestones ||
-                                                !milestonesMatch
-                                                    ? "disabled"
-                                                    : ""
-                                            }
-                                        >
-                                            Одобрить и опубликовать
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            class="btn btn-outline"
-                                            onclick="requestAdminChanges(${request.id})"
-                                        >
-                                            Направить на доработку
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            class="btn btn-outline"
-                                            style="color:#dc2626;"
-                                            onclick="rejectAdminRequest(${request.id})"
-                                        >
-                                            Отклонить заявку
-                                        </button>
-
-                                    </div>
-
-                                    ${
-                                        !hasMilestones ||
-                                        !milestonesMatch
-                                            ? `
-                                                <p style="
-                                                    color:var(--text-muted);
-                                                    font-size:0.85rem;
-                                                    margin-top:0.75rem;
-                                                ">
-                                                    Для публикации необходимо
-                                                    добавить этапы и привести
-                                                    их общую сумму в соответствие
-                                                    с суммой заявки.
-                                                </p>
-                                            `
-                                            : ""
-                                    }
-                                `
-                                : `
-                                    <div style="margin-top:1rem;">
-
-                                        <span class="badge badge-yellow">
-                                            Ожидается повторная отправка заявителем
-                                        </span>
-
-                                        <p style="
-                                            color:var(--text-muted);
-                                            font-size:0.85rem;
-                                            margin-top:0.5rem;
-                                        ">
-                                            Заявитель должен внести изменения
-                                            и повторно отправить заявку.
-                                        </p>
-
-                                        <button
-                                            type="button"
-                                            class="btn btn-outline"
-                                            style="color:#dc2626;"
-                                            onclick="rejectAdminRequest(${request.id})"
-                                        >
-                                            Отклонить заявку
-                                        </button>
-
-                                    </div>
-                                `
-                        }
-
-                    </div>
-                </div>
+                </article>
             `;
         }).join("");
+
+        setSummaryValue(
+            "summaryPendingModeration",
+            requests.filter(
+                request =>
+                    request.status ===
+                    ADMIN_REQUEST_STATUSES.UNDER_REVIEW
+            ).length
+        );
 
     } catch (err) {
         console.error(
@@ -1196,7 +1380,7 @@ async function fundMilestone(reqId, msId) {
         );
 
         const released = Boolean(
-            getStructField(ms, "released", 5, false)
+            getStructField(ms, "released", 7, false)
         );
 
         if (released) {
@@ -1275,10 +1459,13 @@ async function fundMilestone(reqId, msId) {
 // ======================================================
 
 async function loadValidatorQueue() {
-    const container =
+    const reviewContainer =
         document.getElementById("milestonesQueue");
 
-    if (!container) {
+    const fundingContainer =
+        document.getElementById("adminFundingQueue");
+
+    if (!reviewContainer) {
         console.error(
             "Не найден элемент milestonesQueue."
         );
@@ -1305,19 +1492,47 @@ async function loadValidatorQueue() {
             "RescueMilestones"
         );
 
-        container.innerHTML = `
-            <p style="color:var(--text-muted);">
-                Загрузка очереди этапов...
+        const loadingHtml = `
+            <p class="section-empty">
+                Загрузка этапов из блокчейна...
             </p>
         `;
+
+        reviewContainer.innerHTML = loadingHtml;
+
+        if (fundingContainer) {
+            fundingContainer.innerHTML = loadingHtml;
+        }
 
         const count =
             Number(await contract.requestCount());
 
-        let html = "";
+        const fundingCards = [];
+        const reviewCards = [];
 
+        let moderationCount = 0;
         let fundingCount = 0;
         let evidenceCount = 0;
+
+        let generalAvailable = null;
+
+        if (
+            treasuryContract &&
+            typeof treasuryContract.getAvailableBalance ===
+                "function"
+        ) {
+            try {
+                generalAvailable = BigInt(
+                    await treasuryContract.getAvailableBalance()
+                );
+
+            } catch (err) {
+                console.warn(
+                    "Не удалось получить свободный остаток общего фонда:",
+                    err
+                );
+            }
+        }
 
         for (let i = 1; i <= count; i++) {
             try {
@@ -1325,6 +1540,13 @@ async function loadValidatorQueue() {
                     await getDaoRequest(i);
 
                 if (!request.exists) continue;
+
+                if (
+                    request.status ===
+                    ADMIN_REQUEST_STATUSES.UNDER_REVIEW
+                ) {
+                    moderationCount++;
+                }
 
                 if (
                     request.status !==
@@ -1335,6 +1557,28 @@ async function loadValidatorQueue() {
 
                 const milestoneCount =
                     Number(request.milestoneCount);
+
+                let targetAvailable = null;
+
+                if (
+                    treasuryContract &&
+                    typeof treasuryContract
+                        .getAvailableRequestDonations ===
+                        "function"
+                ) {
+                    try {
+                        targetAvailable = BigInt(
+                            await treasuryContract
+                                .getAvailableRequestDonations(i)
+                        );
+
+                    } catch (err) {
+                        console.warn(
+                            `Не удалось получить целевые средства заявки #${i}:`,
+                            err
+                        );
+                    }
+                }
 
                 for (
                     let m = 1;
@@ -1355,7 +1599,7 @@ async function loadValidatorQueue() {
                             getStructField(
                                 ms,
                                 "approvalCount",
-                                6,
+                                5,
                                 0
                             )
                         );
@@ -1365,7 +1609,7 @@ async function loadValidatorQueue() {
                                 getStructField(
                                     ms,
                                     "released",
-                                    5,
+                                    7,
                                     false
                                 )
                             ) ||
@@ -1376,7 +1620,7 @@ async function loadValidatorQueue() {
                                 getStructField(
                                     ms,
                                     "evidenceSubmitted",
-                                    7,
+                                    6,
                                     false
                                 )
                             );
@@ -1427,33 +1671,6 @@ async function loadValidatorQueue() {
                         // -----------------------------------------
 
                         if (isReleased) {
-                            html += `
-                                <div class="list-item">
-                                    <div>
-                                        <span class="badge badge-blue">
-                                            Заявка #${i}
-                                            (${escapeHtml(request.animalName)})
-                                            · Этап #${m}
-                                        </span>
-
-                                        <div>
-                                            <strong>
-                                                ${escapeHtml(description)}
-                                            </strong>
-                                            —
-                                            ${escapeHtml(formatEth(amount))} ETH
-                                        </div>
-
-                                        <div style="margin-top:0.4rem;">
-                                            <span class="badge badge-green">
-                                                Выплачено
-                                                (${formatApprovalCount(approvalCount)})
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                            `;
-
                             continue;
                         }
 
@@ -1465,13 +1682,68 @@ async function loadValidatorQueue() {
                         if (!funding.funded) {
                             fundingCount++;
 
+                            const targetUsed =
+                                targetAvailable !== null
+                                    ? (
+                                        amount < targetAvailable
+                                            ? amount
+                                            : targetAvailable
+                                    )
+                                    : null;
+
+                            const generalNeeded =
+                                targetUsed !== null &&
+                                amount > targetUsed
+                                    ? amount - targetUsed
+                                    : 0n;
+
+                            const shortfall =
+                                generalNeeded > 0n &&
+                                generalAvailable !== null &&
+                                generalNeeded > generalAvailable
+                                    ? generalNeeded - generalAvailable
+                                    : 0n;
+
+                            const canFund = shortfall === 0n;
+
+                            const targetText =
+                                targetAvailable === null
+                                    ? "—"
+                                    : `${formatEth(targetAvailable)} ETH`;
+
+                            const generalText =
+                                generalAvailable === null
+                                    ? "—"
+                                    : `${formatEth(generalAvailable)} ETH`;
+
+                            const neededText =
+                                targetUsed === null
+                                    ? "—"
+                                    : `${formatEth(generalNeeded)} ETH`;
+
+                            const shortfallText =
+                                `${formatEth(shortfall)} ETH`;
+
+                            const statusBadge = canFund
+                                ? `
+                                    <span class="badge badge-yellow">
+                                        Ожидает финансирования
+                                    </span>
+                                `
+                                : `
+                                    <span class="badge badge-red">
+                                        Недостаточно средств
+                                    </span>
+                                `;
+
                             const adminAction =
                                 userRoles?.isAdmin
                                     ? `
                                         <button
                                             type="button"
-                                            class="btn btn-primary"
+                                            class="btn btn-primary btn-small"
                                             onclick="fundMilestone(${i}, ${m})"
+                                            ${canFund ? "" : "disabled"}
                                         >
                                             Зарезервировать средства
                                         </button>
@@ -1482,58 +1754,127 @@ async function loadValidatorQueue() {
                                         </span>
                                     `;
 
-                            html += `
-                                <div class="list-item">
-                                    <div style="width:100%;">
+                            fundingCards.push(`
+                                <article class="compact-card">
 
-                                        <span
-                                            class="badge badge-blue"
-                                            style="margin-bottom:0.35rem;"
-                                        >
-                                            Заявка #${i}
-                                            (${escapeHtml(request.animalName)})
-                                            · Этап #${m}
-                                        </span>
+                                    <div class="compact-card-head">
 
-                                        <div>
-                                            <strong>
-                                                ${escapeHtml(description)}
-                                            </strong>
-                                            —
-                                            <strong>
-                                                ${escapeHtml(formatEth(amount))} ETH
-                                            </strong>
+                                        <div class="compact-title-block">
+
+                                            <div class="compact-card-title">
+
+                                                <span class="badge badge-blue">
+                                                    Заявка #${i}
+                                                </span>
+
+                                                <strong>
+                                                    ${escapeHtml(
+                                                        request.animalName
+                                                    )}
+                                                </strong>
+
+                                                <span class="compact-sub">
+                                                    Этап #${m} ·
+                                                    ${escapeHtml(description)}
+                                                </span>
+
+                                            </div>
+
+                                            <div class="compact-meta">
+
+                                                <span>
+                                                    Бюджет
+                                                    <strong>
+                                                        ${escapeHtml(formatEth(amount))} ETH
+                                                    </strong>
+                                                </span>
+
+                                                <span>
+                                                    Целевые средства
+                                                    <strong>${targetText}</strong>
+                                                </span>
+
+                                                <span>
+                                                    Общий фонд
+                                                    <strong>${generalText}</strong>
+                                                </span>
+
+                                                <span>
+                                                    Из общего фонда
+                                                    <strong>${neededText}</strong>
+                                                </span>
+
+                                                ${
+                                                    shortfall > 0n
+                                                        ? `
+                                                            <span>
+                                                                Не хватает
+                                                                <strong>${shortfallText}</strong>
+                                                            </span>
+                                                        `
+                                                        : ""
+                                                }
+
+                                            </div>
+
                                         </div>
 
-                                        <div class="mono" style="margin-top:0.2rem;">
-                                            Получатель:
-                                            ${escapeHtml(formatAddress(recipient))}
-                                        </div>
-
-                                        <div style="margin-top:0.5rem;">
-                                            <span class="badge badge-yellow">
-                                                Ожидает финансирования
-                                            </span>
-                                        </div>
-
-                                        <p style="
-                                            color:var(--text-muted);
-                                            font-size:0.85rem;
-                                            margin-top:0.5rem;
-                                        ">
-                                            Средства для этого этапа ещё не
-                                            зарезервированы. После резервирования
-                                            заявитель сможет отправить отчёт
-                                            о выполнении этапа.
-                                        </p>
-
-                                        <div style="margin-top:0.75rem;">
+                                        <div class="compact-actions">
+                                            ${statusBadge}
                                             ${adminAction}
                                         </div>
 
                                     </div>
-                                </div>
-                            `;
+
+                                    <details class="compact-details">
+
+                                        <summary>
+                                            Подробнее
+                                        </summary>
+
+                                        <div class="compact-facts">
+
+                                            <div>
+                                                <span>Получатель</span>
+                                                <span class="mono">
+                                                    ${escapeHtml(
+                                                        formatAddress(recipient)
+                                                    )}
+                                                </span>
+                                            </div>
+
+                                            <div>
+                                                <span>Порядок</span>
+                                                <span>
+                                                    Сначала целевые
+                                                    пожертвования,
+                                                    затем общий фонд
+                                                </span>
+                                            </div>
+
+                                            ${
+                                                shortfall > 0n
+                                                    ? `
+                                                        <div class="compact-fact-wide">
+                                                            <span>Недостаток</span>
+                                                            <span>
+                                                                ${shortfallText} —
+                                                                пополните фонд
+                                                                или дождитесь
+                                                                целевых
+                                                                пожертвований.
+                                                            </span>
+                                                        </div>
+                                                    `
+                                                    : ""
+                                            }
+
+                                        </div>
+
+                                    </details>
+
+                                </article>
+                            `);
 
                             continue;
                         }
@@ -1544,60 +1885,105 @@ async function loadValidatorQueue() {
                         // -----------------------------------------
 
                         if (!evidenceSubmitted) {
-                            html += `
-                                <div class="list-item">
-                                    <div>
+                            reviewCards.push(`
+                                <article class="compact-card">
 
-                                        <span class="badge badge-blue">
-                                            Заявка #${i}
-                                            (${escapeHtml(request.animalName)})
-                                            · Этап #${m}
-                                        </span>
+                                    <div class="compact-card-head">
 
-                                        <div>
-                                            <strong>
-                                                ${escapeHtml(description)}
-                                            </strong>
-                                            —
-                                            <strong>
-                                                ${escapeHtml(formatEth(amount))} ETH
-                                            </strong>
+                                        <div class="compact-title-block">
+
+                                            <div class="compact-card-title">
+
+                                                <span class="badge badge-blue">
+                                                    Заявка #${i}
+                                                </span>
+
+                                                <strong>
+                                                    ${escapeHtml(
+                                                        request.animalName
+                                                    )}
+                                                </strong>
+
+                                                <span class="compact-sub">
+                                                    Этап #${m} ·
+                                                    ${escapeHtml(description)}
+                                                </span>
+
+                                            </div>
+
+                                            <div class="compact-meta">
+
+                                                <span>
+                                                    Сумма
+                                                    <strong>
+                                                        ${escapeHtml(formatEth(amount))} ETH
+                                                    </strong>
+                                                </span>
+
+                                                <span>
+                                                    Целевые средства
+                                                    <strong>
+                                                        ${escapeHtml(
+                                                            formatEth(
+                                                                funding.targetReserved
+                                                            )
+                                                        )} ETH
+                                                    </strong>
+                                                </span>
+
+                                                <span>
+                                                    Общий фонд
+                                                    <strong>
+                                                        ${escapeHtml(
+                                                            formatEth(
+                                                                funding.generalReserved
+                                                            )
+                                                        )} ETH
+                                                    </strong>
+                                                </span>
+
+                                                <span>
+                                                    Получатель
+                                                    <strong class="mono">
+                                                        ${escapeHtml(
+                                                            formatAddress(recipient)
+                                                        )}
+                                                    </strong>
+                                                </span>
+
+                                            </div>
+
                                         </div>
 
-                                        <div class="mono" style="margin-top:0.2rem;">
-                                            Получатель:
-                                            ${escapeHtml(formatAddress(recipient))}
-                                        </div>
-
-                                        <div style="margin-top:0.5rem;">
+                                        <div class="compact-actions">
                                             <span class="badge badge-green">
                                                 Средства зарезервированы
                                             </span>
 
                                             <span class="badge badge-yellow">
-                                                Ожидается отчёт инициатора
+                                                Ожидает отчёт
                                             </span>
                                         </div>
 
-                                        <div style="
-                                            margin-top:0.5rem;
-                                            font-size:0.85rem;
-                                            color:var(--text-muted);
-                                        ">
-                                            Целевые пожертвования:
-                                            ${escapeHtml(formatEth(funding.targetReserved))}
-                                            ETH
-
-                                            <br>
-
-                                            Общий фонд:
-                                            ${escapeHtml(formatEth(funding.generalReserved))}
-                                            ETH
-                                        </div>
-
                                     </div>
-                                </div>
-                            `;
+
+                                    <details class="compact-details">
+
+                                        <summary>
+                                            Подробнее
+                                        </summary>
+
+                                        <p class="compact-description">
+                                            Заявитель ещё не приложил отчёт
+                                            о выполнении этапа. Валидаторы
+                                            смогут подтвердить выплату после
+                                            загрузки подтверждающих документов.
+                                        </p>
+
+                                    </details>
+
+                                </article>
+                            `);
 
                             continue;
                         }
@@ -1648,7 +2034,7 @@ async function loadValidatorQueue() {
                         } else if (alreadyApproved) {
                             btnHtml = `
                                 <button
-                                    class="btn btn-outline"
+                                    class="btn btn-outline btn-small"
                                     disabled
                                 >
                                     Подтверждено вами
@@ -1666,7 +2052,7 @@ async function loadValidatorQueue() {
                         } else {
                             btnHtml = `
                                 <button
-                                    class="btn btn-primary"
+                                    class="btn btn-primary btn-small"
                                     onclick="approveMs(${i}, ${m})"
                                 >
                                     Подтвердить выплату
@@ -1675,110 +2061,140 @@ async function loadValidatorQueue() {
                             `;
                         }
 
-                        html += `
-                            <div class="list-item">
-                                <div style="width:100%;">
+                        reviewCards.push(`
+                            <article class="compact-card">
 
-                                    <span
-                                        class="badge badge-blue"
-                                        style="margin-bottom:0.35rem;"
-                                    >
-                                        Заявка #${i}
-                                        (${escapeHtml(request.animalName)})
-                                        · Этап #${m}
-                                    </span>
+                                <div class="compact-card-head">
 
-                                    <div>
-                                        <strong>
-                                            ${escapeHtml(description)}
-                                        </strong>
-                                        —
-                                        <strong>
-                                            ${escapeHtml(formatEth(amount))} ETH
-                                        </strong>
+                                    <div class="compact-title-block">
+
+                                        <div class="compact-card-title">
+
+                                            <span class="badge badge-blue">
+                                                Заявка #${i}
+                                            </span>
+
+                                            <strong>
+                                                ${escapeHtml(
+                                                    request.animalName
+                                                )}
+                                            </strong>
+
+                                            <span class="compact-sub">
+                                                Этап #${m} ·
+                                                ${escapeHtml(description)}
+                                            </span>
+
+                                        </div>
+
+                                        <div class="compact-meta">
+
+                                            <span>
+                                                Сумма
+                                                <strong>
+                                                    ${escapeHtml(formatEth(amount))} ETH
+                                                </strong>
+                                            </span>
+
+                                            <span>
+                                                Подтверждения
+                                                <strong>
+                                                    ${formatApprovalCount(approvalCount)}
+                                                </strong>
+                                            </span>
+
+                                            <span>
+                                                Отчёт
+                                                <strong>загружен</strong>
+                                            </span>
+
+                                            <span>
+                                                Получатель
+                                                <strong class="mono">
+                                                    ${escapeHtml(
+                                                        formatAddress(recipient)
+                                                    )}
+                                                </strong>
+                                            </span>
+
+                                        </div>
+
                                     </div>
 
-                                    <div class="mono" style="margin-top:0.2rem;">
-                                        Получатель:
-                                        ${escapeHtml(formatAddress(recipient))}
-                                    </div>
-
-                                    <div style="
-                                        margin-top:0.5rem;
-                                        display:flex;
-                                        gap:0.4rem;
-                                        flex-wrap:wrap;
-                                    ">
-                                        <span class="badge badge-green">
-                                            Средства зарезервированы
-                                        </span>
-
-                                        <span class="badge badge-blue">
-                                            Отчёт загружен
-                                        </span>
-
-                                        <span class="badge badge-gray">
-                                            Подтверждения:
-                                            ${formatApprovalCount(approvalCount)}
-                                        </span>
-                                    </div>
-
-                                    <div style="
-                                        margin-top:0.5rem;
-                                        font-size:0.85rem;
-                                        color:var(--text-muted);
-                                    ">
-                                        Целевые пожертвования:
-                                        ${escapeHtml(formatEth(funding.targetReserved))}
-                                        ETH
-
-                                        <br>
-
-                                        Общий фонд:
-                                        ${escapeHtml(formatEth(funding.generalReserved))}
-                                        ETH
-                                    </div>
-
-                                    ${
-                                        evidenceURI
-                                            ? `
-                                                <div style="margin-top:0.5rem;">
-                                                    <a
-                                                        href="${escapeHtml(evidenceURI)}"
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                    >
-                                                        Открыть отчёт
-                                                    </a>
-                                                </div>
-                                            `
-                                            : ""
-                                    }
-
-                                    ${
-                                        evidenceHash
-                                            ? `
-                                                <div
-                                                    class="mono"
-                                                    style="
-                                                        margin-top:0.25rem;
-                                                        word-break:break-all;
-                                                    "
-                                                >
-                                                    Hash:
-                                                    ${escapeHtml(evidenceHash)}
-                                                </div>
-                                            `
-                                            : ""
-                                    }
-
-                                    <div style="margin-top:0.75rem;">
+                                    <div class="compact-actions">
                                         ${btnHtml}
                                     </div>
 
                                 </div>
-                            </div>
-                        `;
+
+                                <details class="compact-details">
+
+                                    <summary>
+                                        Отчёт и источники средств
+                                    </summary>
+
+                                    <div class="compact-facts">
+
+                                        <div>
+                                            <span>Целевые средства</span>
+                                            <span>
+                                                ${escapeHtml(
+                                                    formatEth(
+                                                        funding.targetReserved
+                                                    )
+                                                )} ETH
+                                            </span>
+                                        </div>
+
+                                        <div>
+                                            <span>Общий фонд</span>
+                                            <span>
+                                                ${escapeHtml(
+                                                    formatEth(
+                                                        funding.generalReserved
+                                                    )
+                                                )} ETH
+                                            </span>
+                                        </div>
+
+                                        <div>
+                                            <span>Отчёт</span>
+                                            <span>
+                                                ${
+                                                    evidenceURI
+                                                        ? `
+                                                            <a
+                                                                href="${escapeHtml(evidenceURI)}"
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                            >
+                                                                Открыть отчёт
+                                                            </a>
+                                                        `
+                                                        : "Ссылка отсутствует"
+                                                }
+                                            </span>
+                                        </div>
+
+                                        ${
+                                            evidenceHash
+                                                ? `
+                                                    <div class="compact-fact-wide">
+                                                        <span>Хеш отчёта</span>
+                                                        <span class="mono">
+                                                            ${escapeHtml(evidenceHash)}
+                                                        </span>
+                                                    </div>
+                                                `
+                                                : ""
+                                        }
+
+                                    </div>
+
+                                </details>
+
+                            </article>
+                        `);
 
                     } catch (milestoneError) {
                         console.error(
@@ -1796,17 +2212,34 @@ async function loadValidatorQueue() {
             }
         }
 
-        if (!html) {
-            container.innerHTML = `
-                <p style="color:var(--text-muted);">
-                    Одобренных заявок с этапами пока нет.
+        if (fundingContainer) {
+            fundingContainer.innerHTML = fundingCards.length > 0
+                ? fundingCards.join("")
+                : `
+                    <p class="section-empty">
+                        Все этапы опубликованных заявок
+                        профинансированы.
+                    </p>
+                `;
+        }
+
+        reviewContainer.innerHTML = reviewCards.length > 0
+            ? reviewCards.join("")
+            : `
+                <p class="section-empty">
+                    Этапов, ожидающих отчёта или проверки, нет.
                 </p>
             `;
 
-            return;
-        }
+        setSummaryValue(
+            "summaryPendingModeration",
+            moderationCount
+        );
 
-        container.innerHTML = html;
+        setSummaryValue(
+            "summaryPendingValidation",
+            evidenceCount
+        );
 
         console.log("Очередь этапов загружена.");
         console.log("Ожидают финансирования:", fundingCount);
@@ -1821,12 +2254,18 @@ async function loadValidatorQueue() {
             err
         );
 
-        container.innerHTML = `
+        const errorHtml = `
             <p style="color:red;">
                 Ошибка загрузки очереди:
                 ${escapeHtml(getErrorMessage(err))}
             </p>
         `;
+
+        reviewContainer.innerHTML = errorHtml;
+
+        if (fundingContainer) {
+            fundingContainer.innerHTML = errorHtml;
+        }
     }
 }
 
@@ -1874,7 +2313,7 @@ async function approveMs(reqId, msId) {
 
         if (
             Boolean(
-                getStructField(ms, "released", 5, false)
+                getStructField(ms, "released", 7, false)
             ) ||
             funding.released
         ) {
@@ -1892,7 +2331,7 @@ async function approveMs(reqId, msId) {
                 getStructField(
                     ms,
                     "evidenceSubmitted",
-                    7,
+                    6,
                     false
                 )
             );
@@ -1917,7 +2356,7 @@ async function approveMs(reqId, msId) {
         }
 
         const approvalCount = Number(
-            getStructField(ms, "approvalCount", 6, 0)
+            getStructField(ms, "approvalCount", 5, 0)
         );
 
         if (approvalCount >= 2) {
@@ -1982,6 +2421,144 @@ async function approveMs(reqId, msId) {
 // ======================================================
 // 13. ЖУРНАЛ СОБЫТИЙ DAO
 // ======================================================
+
+function renderAuditEvent(event) {
+    const explorerUrl =
+        getExplorerTransactionUrl(event.txHash);
+
+    const txElement = explorerUrl
+        ? `
+            <a
+                href="${escapeHtml(explorerUrl)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="tx-link"
+            >
+                ${escapeHtml(event.txHash)} ↗
+            </a>
+        `
+        : `
+            <span class="mono">
+                ${escapeHtml(event.txHash)}
+            </span>
+        `;
+
+    const addresses = (event.addresses || [])
+        .map(address => `
+            <span class="mono">
+                ${escapeHtml(address)}
+            </span>
+        `)
+        .join("<br>");
+
+    return `
+        <details class="audit-item">
+
+            <summary class="audit-summary">
+
+                <span class="audit-date">
+                    ${escapeHtml(formatEventDate(event.timestamp))}
+                </span>
+
+                <span class="badge ${escapeHtml(event.cls)}">
+                    ${escapeHtml(event.tag)}
+                </span>
+
+                <span class="audit-desc">
+                    ${escapeHtml(event.summaryDesc || event.desc)}
+                </span>
+
+                <span class="audit-block">
+                    Блок ${Number(event.block)}
+                </span>
+
+            </summary>
+
+            <div class="audit-body">
+
+                <p class="audit-full-desc">
+                    ${escapeHtml(event.desc)}
+                </p>
+
+                <dl class="audit-tech">
+
+                    <div>
+                        <dt>Транзакция</dt>
+                        <dd>${txElement}</dd>
+                    </div>
+
+                    <div>
+                        <dt>Контракт</dt>
+                        <dd>${addresses || "—"}</dd>
+                    </div>
+
+                    <div>
+                        <dt>Блок</dt>
+                        <dd>${Number(event.block)}</dd>
+                    </div>
+
+                </dl>
+
+            </div>
+
+        </details>
+    `;
+}
+
+
+function renderAuditHistory() {
+    const timeline =
+        document.getElementById("auditTimeline");
+
+    if (!timeline) return;
+
+    const allowedTypes =
+        AUDIT_FILTER_TYPES[auditFilter] || null;
+
+    const events =
+        auditFilter === "all" || !allowedTypes
+            ? auditEventsCache
+            : auditEventsCache.filter(event =>
+                (event.types || []).some(type =>
+                    allowedTypes.includes(type)
+                )
+            );
+
+    if (events.length === 0) {
+        timeline.innerHTML = `
+            <p class="section-empty">
+                ${
+                    auditEventsCache.length === 0
+                        ? "Событий в блокчейне пока нет."
+                        : "Нет событий выбранного типа."
+                }
+            </p>
+        `;
+
+        return;
+    }
+
+    timeline.innerHTML =
+        events.map(renderAuditEvent).join("");
+}
+
+
+function setAuditFilter(type) {
+    auditFilter =
+        AUDIT_FILTER_TYPES[type] ? type : "all";
+
+    document
+        .querySelectorAll("#auditFilters .filter-chip")
+        .forEach(chip => {
+            chip.classList.toggle(
+                "active",
+                chip.dataset.filter === auditFilter
+            );
+        });
+
+    renderAuditHistory();
+}
+
 
 async function loadAuditHistory() {
     const timeline =
@@ -2274,6 +2851,7 @@ async function loadAuditHistory() {
             records.push({
                 block: log.blockNumber,
                 txHash: log.transactionHash,
+                address: log.address,
                 tag,
                 cls,
                 desc,
@@ -3153,13 +3731,63 @@ async function loadAuditHistory() {
                     txHash: group.txHash,
                     tag: tags.join(" · "),
                     cls: main.cls,
-                    desc: descriptions.join(" ")
+                    desc: descriptions.join(" "),
+                    summaryDesc: main.desc,
+                    types: [
+                        ...new Set(
+                            items.map(item => item.type)
+                        )
+                    ],
+                    addresses: [
+                        ...new Set(
+                            items.map(item => item.address)
+                        )
+                    ]
                 };
             });
 
         allEvents.sort(
             (a, b) => b.block - a.block
         );
+
+
+        // Даты блоков нужны только для отображения
+        // и не изменяют состав или порядок событий.
+
+        const blockTimestamps = new Map();
+
+        const uniqueBlocks = [
+            ...new Set(
+                allEvents.map(event => event.block)
+            )
+        ];
+
+        await Promise.all(
+            uniqueBlocks.map(async blockNumber => {
+                try {
+                    const block =
+                        await provider.getBlock(blockNumber);
+
+                    blockTimestamps.set(
+                        blockNumber,
+                        block ? Number(block.timestamp) : null
+                    );
+
+                } catch (err) {
+                    console.warn(
+                        `Не удалось получить блок ${blockNumber}:`,
+                        err
+                    );
+
+                    blockTimestamps.set(blockNumber, null);
+                }
+            })
+        );
+
+        for (const event of allEvents) {
+            event.timestamp =
+                blockTimestamps.get(event.block) ?? null;
+        }
 
 
         // -------------------------------------------------
@@ -3182,10 +3810,14 @@ async function loadAuditHistory() {
             }
 
             timeline.innerHTML = `
-                <p style="color:var(--text-muted);">
+                <p class="section-empty">
                     ${escapeHtml(emptyMessage)}
                 </p>
             `;
+
+            auditEventsCache = [];
+
+            setSummaryValue("summaryHistory", 0);
 
             console.warn("Журнал пуст.");
 
@@ -3209,55 +3841,14 @@ async function loadAuditHistory() {
             return;
         }
 
-        timeline.innerHTML = allEvents.map(event => {
-            const explorerUrl =
-                getExplorerTransactionUrl(event.txHash);
+        auditEventsCache = allEvents;
 
-            const txElement = explorerUrl
-                ? `
-                    <a
-                        href="${escapeHtml(explorerUrl)}"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="tx-link"
-                    >
-                        Транзакция ↗
-                    </a>
-                `
-                : `
-                    <span
-                        class="tx-link"
-                        title="${escapeHtml(event.txHash)}"
-                    >
-                        ${escapeHtml(shortAddr(event.txHash))}
-                    </span>
-                `;
+        setSummaryValue(
+            "summaryHistory",
+            allEvents.length
+        );
 
-            return `
-                <div class="list-item">
-                    <div>
-
-                        <span
-                            class="badge ${escapeHtml(event.cls)}"
-                            style="margin-right:0.5rem;"
-                        >
-                            ${escapeHtml(event.tag)}
-                        </span>
-
-                        <span>
-                            ${escapeHtml(event.desc)}
-                        </span>
-
-                        <div class="mono" style="margin-top:0.25rem;">
-                            Блок: ${Number(event.block)}
-                        </div>
-
-                    </div>
-
-                    ${txElement}
-                </div>
-            `;
-        }).join("");
+        renderAuditHistory();
 
         console.log(
             `История загружена: ${allLogs.length} логов, ` +
@@ -3312,3 +3903,6 @@ window.approveMs =
 
 window.loadAuditHistory =
     loadAuditHistory;
+
+window.setAuditFilter =
+    setAuditFilter;

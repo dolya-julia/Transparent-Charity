@@ -1,6 +1,6 @@
 
 // ======================================================
-// ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ
+// 1. ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ
 // ======================================================
 
 // Web3
@@ -15,6 +15,53 @@ let treasuryContract = null;
 let milestonesContract = null;
 let nftContract = null;
 
+// Контракты RescueBadges ERC-1155
+//
+// Важно: используются имена rescueBadgesContract
+// и rescueBadgesReadContract, чтобы не конфликтовать
+// с переменными badgesContract и badgesReadContract,
+// которые объявлены непосредственно на странице badges.html.
+
+let rescueBadgesContract = null;
+let rescueBadgesReadContract = null;
+
+
+// Флаг активной отправки заявки.
+// Пока он установлен, обработчики MetaMask не
+// перезагружают страницу, иначе можно потерять
+// tx.hash между отправкой и сохранением pending.
+
+let aidSubmissionInProgress = false;
+
+function beginAidSubmission() {
+    aidSubmissionInProgress = true;
+}
+
+function endAidSubmission() {
+    aidSubmissionInProgress = false;
+}
+
+function reloadWalletPage() {
+    if (aidSubmissionInProgress) {
+        console.warn(
+            "Перезагрузка заблокирована: выполняется создание заявки."
+        );
+        return;
+    }
+
+    window.location.reload();
+}
+
+window.addEventListener("beforeunload", event => {
+    if (!aidSubmissionInProgress) {
+        return;
+    }
+
+    event.preventDefault();
+    event.returnValue = "";
+});
+
+
 // Роли пользователя
 let userRoles = {
     isAdmin: false,
@@ -24,7 +71,7 @@ let userRoles = {
 
 
 // ======================================================
-// НАСТРОЙКИ СЕТИ
+// 2. НАСТРОЙКИ СЕТИ
 // ======================================================
 
 // Локальная сеть Geth
@@ -32,13 +79,22 @@ const EXPECTED_CHAIN_ID = 1337n;
 
 
 // ======================================================
-// СБРОС ДАННЫХ КОШЕЛЬКА
+// 3. СБРОС ДАННЫХ КОШЕЛЬКА И КОНТРАКТОВ
 // ======================================================
 
 function resetWalletState() {
 
     signer = null;
     userAddress = null;
+
+    contract = null;
+    daoViewContract = null;
+    treasuryContract = null;
+    milestonesContract = null;
+    nftContract = null;
+
+    rescueBadgesContract = null;
+    rescueBadgesReadContract = null;
 
     userRoles = {
         isAdmin: false,
@@ -49,7 +105,7 @@ function resetWalletState() {
 
 
 // ======================================================
-// ПРОВЕРКА ПОДКЛЮЧЕНИЯ КОШЕЛЬКА
+// 4. ПРОВЕРКА ПОДКЛЮЧЕНИЯ КОШЕЛЬКА
 // ======================================================
 
 function isWalletConnected() {
@@ -63,7 +119,7 @@ function isWalletConnected() {
 
 
 // ======================================================
-// ПРОВЕРКА ДОСТУПНОСТИ КОНТРАКТА И МЕТОДОВ
+// 5. ПРОВЕРКА ДОСТУПНОСТИ КОНТРАКТА И МЕТОДОВ
 // ======================================================
 
 function requireContract(instance, name) {
@@ -73,7 +129,9 @@ function requireContract(instance, name) {
         throw new Error(
             `${name} не инициализирован.`
         );
+
     }
+
 }
 
 
@@ -95,12 +153,14 @@ function requireMethod(
         throw new Error(
             `В ABI ${contractName} отсутствует функция ${methodName}().`
         );
+
     }
+
 }
 
 
 // ======================================================
-// ПРОВЕРКА АДМИНИСТРАТОРА DAO
+// 6. ПРОВЕРКА АДМИНИСТРАТОРА DAO
 // ======================================================
 
 async function isCurrentUserAdmin() {
@@ -109,7 +169,9 @@ async function isCurrentUserAdmin() {
         !isWalletConnected() ||
         !contract
     ) {
+
         return false;
+
     }
 
     try {
@@ -120,7 +182,8 @@ async function isCurrentUserAdmin() {
             "RescueDAO"
         );
 
-        const adminAddress = await contract.admin();
+        const adminAddress =
+            await contract.admin();
 
         return (
             String(adminAddress).toLowerCase() ===
@@ -135,12 +198,14 @@ async function isCurrentUserAdmin() {
         );
 
         return false;
+
     }
+
 }
 
 
 // ======================================================
-// СОЗДАНИЕ ЭКЗЕМПЛЯРОВ КОНТРАКТОВ
+// 7. СОЗДАНИЕ ЭКЗЕМПЛЯРОВ КОНТРАКТОВ
 // ======================================================
 
 function initializeContracts(connection) {
@@ -150,6 +215,7 @@ function initializeContracts(connection) {
         throw new Error(
             "Не передан Web3 provider или signer."
         );
+
     }
 
     if (!provider) {
@@ -157,6 +223,7 @@ function initializeContracts(connection) {
         throw new Error(
             "Web3 provider не инициализирован."
         );
+
     }
 
 
@@ -175,7 +242,7 @@ function initializeContracts(connection) {
      * - определения администратора;
      * - проверки и изменения статусов заявок;
      * - публикации одобренных заявок;
-     * - взаимодействия с системой этапов.
+     * - взаимодействия с другими контрактами.
      *
      * При подключённом кошельке использует signer.
      * Без подключённого кошелька работает через provider.
@@ -199,9 +266,6 @@ function initializeContracts(connection) {
      * - финансовой статистики;
      * - информации об участниках;
      * - информации об этапах.
-     *
-     * Использует provider, поскольку транзакции
-     * через этот контракт не выполняются.
      */
 
     daoViewContract = new ethers.Contract(
@@ -249,8 +313,8 @@ function initializeContracts(connection) {
      * - получения информации о выплатах;
      * - проверки состояния финансирования этапов.
      *
-     * При подключённом кошельке использует signer,
-     * поскольку через него выполняются транзакции.
+     * При подключённом кошельке использует signer.
+     * Без подключённого кошелька доступен для чтения.
      */
 
     milestonesContract = new ethers.Contract(
@@ -265,12 +329,15 @@ function initializeContracts(connection) {
     // --------------------------------------------------
 
     /*
-     * NFT-контракт.
+     * ERC-721 NFT-контракт паспортов животных.
      *
      * Используется для чтения:
      * - идентификатора NFT по заявке;
      * - владельца NFT;
      * - metadata паспорта.
+     *
+     * RescueNFT остаётся ERC-721.
+     * Переход RescueBadges на ERC-1155 его не затрагивает.
      */
 
     nftContract = new ethers.Contract(
@@ -280,6 +347,47 @@ function initializeContracts(connection) {
     );
 
 
+    // --------------------------------------------------
+    // RescueBadges — ERC-1155
+    // --------------------------------------------------
+
+    /*
+     * Контракт NFT-бейджей достижений.
+     *
+     * Используется для:
+     * - получения статистики пожертвований;
+     * - проверки наличия бейджей;
+     * - чтения баланса ERC-1155 по ID;
+     * - получения metadata через uri(tokenId);
+     * - получения бейджа «Герой спасения».
+     *
+     * ERC-1155 использует общий ID для каждого типа бейджа:
+     * 0 — FirstGoodDeed;
+     * 1 — RegularSupport;
+     * 2 — AnimalFriend;
+     * 3 — RescueHero.
+     *
+     * Для чтения используется provider.
+     * Для транзакций используется connection.
+     */
+
+    rescueBadgesReadContract = new ethers.Contract(
+        BADGES_ADDRESS,
+        BADGES_ABI,
+        provider
+    );
+
+    rescueBadgesContract = new ethers.Contract(
+        BADGES_ADDRESS,
+        BADGES_ABI,
+        connection
+    );
+
+
+    // --------------------------------------------------
+    // Информация об инициализированных контрактах
+    // --------------------------------------------------
+
     console.log(
         "Контракты инициализированы:",
         {
@@ -288,27 +396,41 @@ function initializeContracts(connection) {
             RescueTreasury: TREASURY_ADDRESS,
             RescueMilestones: MILESTONES_ADDRESS,
             RescueNFT: NFT_ADDRESS,
+            RescueBadgesERC1155: BADGES_ADDRESS,
             walletConnected: isWalletConnected()
         }
     );
+
 }
 
 
 // ======================================================
-// ПРОВЕРКА АДРЕСОВ КОНТРАКТОВ
+// 8. ПРОВЕРКА АДРЕСОВ КОНТРАКТОВ
 // ======================================================
 
 function validateContractAddresses() {
 
     const addresses = {
+
         RescueDAO: DAO_ADDRESS,
+
         RescueDAOView: DAO_VIEW_ADDRESS,
+
         RescueTreasury: TREASURY_ADDRESS,
+
         RescueMilestones: MILESTONES_ADDRESS,
-        RescueNFT: NFT_ADDRESS
+
+        RescueNFT: NFT_ADDRESS,
+
+        RescueBadges: BADGES_ADDRESS
+
     };
 
-    for (const [name, address] of Object.entries(addresses)) {
+
+    for (
+        const [name, address]
+        of Object.entries(addresses)
+    ) {
 
         if (
             typeof address !== "string" ||
@@ -323,7 +445,9 @@ function validateContractAddresses() {
             throw new Error(
                 `Некорректный адрес контракта ${name}.`
             );
+
         }
+
 
         if (
             address.toLowerCase() ===
@@ -333,15 +457,101 @@ function validateContractAddresses() {
             throw new Error(
                 `Для ${name} указан нулевой адрес.`
             );
+
         }
+
     }
 
+
+    // Проверяем наличие ABI.
+
+    const abis = {
+
+        RescueDAO: DAO_ABI,
+
+        RescueDAOView: DAO_VIEW_ABI,
+
+        RescueTreasury: TREASURY_ABI,
+
+        RescueMilestones: MILESTONES_ABI,
+
+        RescueNFT: NFT_ABI,
+
+        RescueBadges: BADGES_ABI
+
+    };
+
+
+    for (
+        const [name, abi]
+        of Object.entries(abis)
+    ) {
+
+        if (
+            !Array.isArray(abi) ||
+            abi.length === 0
+        ) {
+
+            throw new Error(
+                `ABI контракта ${name} отсутствует или некорректен.`
+            );
+
+        }
+
+    }
+
+
+    // Проверяем ключевые методы ERC-1155 ABI.
+
+    const requiredBadgeMethods = [
+
+        "daoContract",
+
+        "getDonorStats",
+
+        "hasBadge",
+
+        "completedRequests",
+
+        "donatedToRequest",
+
+        "claimRescueHeroBadge",
+
+        "balanceOf",
+
+        "uri"
+
+    ];
+
+
+    for (const methodName of requiredBadgeMethods) {
+
+        const exists = BADGES_ABI.some(
+            item =>
+                typeof item === "string" &&
+                item.includes(
+                    "function " + methodName + "("
+                )
+        );
+
+        if (!exists) {
+
+            throw new Error(
+                `В BADGES_ABI отсутствует метод ${methodName}(). Проверьте ABI RescueBadges ERC-1155.`
+            );
+
+        }
+
+    }
+
+
     return true;
+
 }
 
 
 // ======================================================
-// ПРОВЕРКА СЕТИ
+// 9. ПРОВЕРКА СЕТИ
 // ======================================================
 
 async function checkNetwork() {
@@ -351,11 +561,17 @@ async function checkNetwork() {
         throw new Error(
             "Web3-провайдер не инициализирован."
         );
+
     }
 
-    const network = await provider.getNetwork();
 
-    if (network.chainId !== EXPECTED_CHAIN_ID) {
+    const network =
+        await provider.getNetwork();
+
+
+    if (
+        network.chainId !== EXPECTED_CHAIN_ID
+    ) {
 
         alert(
             "Вы подключены к неправильной сети MetaMask.\n\n" +
@@ -364,14 +580,111 @@ async function checkNetwork() {
         );
 
         return false;
+
     }
 
+
     return true;
+
 }
 
 
 // ======================================================
-// РЕГИСТРАЦИЯ ОБРАБОТЧИКОВ METAMASK
+// 9.1. ИДЕНТИФИКАТОР ЭКЗЕМПЛЯРА ЦЕПИ
+// ======================================================
+//
+// Genesis hash у Geth --dev одинаковый при каждом
+// запуске с чистым datadir. Block 1 создаётся заново
+// и содержит уникальный timestamp, поэтому его hash
+// отличает новый экземпляр цепи от перезапуска
+// существующего datadir.
+//
+// Если block 1 ещё не создан, возвращаем null.
+// Подставлять вместо него genesis hash нельзя:
+// это снова смешает метаданные разных запусков.
+
+function isFullBlockHash(hash) {
+    return (
+        typeof hash === 'string' &&
+        /^0x[0-9a-fA-F]{64}$/.test(hash)
+    );
+}
+
+
+async function getChainKey() {
+    try {
+        if (!provider) {
+            return null;
+        }
+
+        const [
+            network,
+            genesisBlock,
+            blockOne
+        ] = await Promise.all([
+            provider.getNetwork(),
+            provider.getBlock(0),
+            provider.getBlock(1)
+        ]);
+
+        if (
+            !genesisBlock?.hash ||
+            !blockOne?.hash
+        ) {
+            console.warn(
+                "Не удалось определить block 0/1 для chainKey."
+            );
+
+            return null;
+        }
+
+        if (
+            !isFullBlockHash(genesisBlock.hash) ||
+            !isFullBlockHash(blockOne.hash)
+        ) {
+            console.warn(
+                "Полученный hash блока имеет неправильный формат. " +
+                "chainKey не будет сформирован:",
+                {
+                    genesisLength: String(
+                        genesisBlock.hash
+                    ).length,
+                    blockOneLength: String(
+                        blockOne.hash
+                    ).length
+                }
+            );
+
+            return null;
+        }
+
+        const chainKey =
+            `${network.chainId}:` +
+            `${genesisBlock.hash}:` +
+            `${blockOne.hash}`;
+
+        console.info(
+            `[RescueDAO][chainKey] chainId=${network.chainId} ` +
+            `genesisLength=${genesisBlock.hash.length} ` +
+            `blockOneLength=${blockOne.hash.length} ` +
+            `keyLength=${chainKey.length}`
+        );
+
+        return chainKey;
+
+    } catch (err) {
+        console.warn(
+            "Не удалось определить chainKey:",
+            err
+        );
+
+        return null;
+    }
+}
+
+
+// ======================================================
+// 10. РЕГИСТРАЦИЯ ОБРАБОТЧИКОВ METAMASK
 // ======================================================
 
 function registerMetaMaskListeners() {
@@ -380,8 +693,9 @@ function registerMetaMaskListeners() {
         return;
     }
 
+
     // Удаляем предыдущие обработчики,
-    // чтобы они не регистрировались повторно.
+    // чтобы избежать повторной регистрации.
 
     window.ethereum.removeListener?.(
         "accountsChanged",
@@ -392,6 +706,7 @@ function registerMetaMaskListeners() {
         "chainChanged",
         handleChainChanged
     );
+
 
     // Регистрируем обработчики.
 
@@ -404,11 +719,12 @@ function registerMetaMaskListeners() {
         "chainChanged",
         handleChainChanged
     );
+
 }
 
 
 // ======================================================
-// ИНИЦИАЛИЗАЦИЯ WEB3
+// 11. ИНИЦИАЛИЗАЦИЯ WEB3
 // ======================================================
 
 async function initWeb3() {
@@ -427,11 +743,12 @@ async function initWeb3() {
             );
 
             return false;
+
         }
 
 
         // --------------------------------------------------
-        // 2. Проверяем адреса контрактов
+        // 2. Проверяем адреса и ABI контрактов
         // --------------------------------------------------
 
         validateContractAddresses();
@@ -457,13 +774,16 @@ async function initWeb3() {
         // 5. Проверяем сеть
         // --------------------------------------------------
 
-        const networkReady = await checkNetwork();
+        const networkReady =
+            await checkNetwork();
+
 
         if (!networkReady) {
 
             resetWalletState();
 
             return false;
+
         }
 
 
@@ -471,22 +791,26 @@ async function initWeb3() {
         // 6. Проверяем подключённый аккаунт
         // --------------------------------------------------
 
-        const accounts = await provider.send(
-            "eth_accounts",
-            []
-        );
+        const accounts =
+            await provider.send(
+                "eth_accounts",
+                []
+            );
 
 
         // --------------------------------------------------
         // 7. Инициализируем контракты
         // --------------------------------------------------
 
-        if (accounts.length > 0) {
+        if (
+            accounts &&
+            accounts.length > 0
+        ) {
 
             // Кошелёк уже подключён.
-            const ready = await setupSigner(
-                accounts[0]
-            );
+
+            const ready =
+                await setupSigner(accounts[0]);
 
             if (!ready) {
                 return false;
@@ -495,20 +819,23 @@ async function initWeb3() {
         } else {
 
             // Кошелёк не подключён.
-            // Разрешаем чтение данных блокчейна.
+            // Оставляем возможность чтения блокчейна.
 
             resetWalletState();
 
             initializeContracts(provider);
 
             updateConnectButton();
+
             updateRoleBadge();
+
         }
 
 
         console.log(
             "Web3 успешно инициализирован."
         );
+
 
         return true;
 
@@ -525,15 +852,24 @@ async function initWeb3() {
         );
 
         return false;
+
     }
+
 }
 
 
 // ======================================================
-// ОБРАБОТКА СМЕНЫ АККАУНТА
+// 12. ОБРАБОТКА СМЕНЫ АККАУНТА
 // ======================================================
 
 async function handleAccountsChanged(accounts) {
+
+    if (aidSubmissionInProgress) {
+        console.warn(
+            "Смена аккаунта или сети во время создания заявки отложена."
+        );
+        return;
+    }
 
     try {
 
@@ -550,17 +886,21 @@ async function handleAccountsChanged(accounts) {
 
             if (provider) {
 
-                // Пересоздаём контракты в режиме чтения.
+                // Повторно создаём контракты
+                // в режиме чтения.
+
                 initializeContracts(provider);
+
             }
 
             updateConnectButton();
+
             updateRoleBadge();
 
-            // Обновляем интерфейс страницы.
-            window.location.reload();
+            reloadWalletPage();
 
             return;
+
         }
 
 
@@ -568,15 +908,18 @@ async function handleAccountsChanged(accounts) {
         // Если выбран другой аккаунт
         // --------------------------------------------------
 
-        const ready = await setupSigner(
-            accounts[0]
-        );
+        const ready =
+            await setupSigner(accounts[0]);
+
 
         if (!ready) {
             return;
         }
 
-        window.location.reload();
+
+        // Обновляем интерфейс для нового аккаунта.
+
+        reloadWalletPage();
 
     } catch (err) {
 
@@ -589,15 +932,24 @@ async function handleAccountsChanged(accounts) {
             "Не удалось переключить аккаунт MetaMask.\n\n" +
             getErrorMessage(err)
         );
+
     }
+
 }
 
 
 // ======================================================
-// ОБРАБОТКА СМЕНЫ СЕТИ
+// 13. ОБРАБОТКА СМЕНЫ СЕТИ
 // ======================================================
 
 async function handleChainChanged() {
+
+    if (aidSubmissionInProgress) {
+        console.warn(
+            "Смена аккаунта или сети во время создания заявки отложена."
+        );
+        return;
+    }
 
     /*
      * При смене сети перезагружаем страницу,
@@ -607,15 +959,20 @@ async function handleChainChanged() {
 
     resetWalletState();
 
-    window.location.reload();
+    reloadWalletPage();
+
 }
 
 
 // ======================================================
-// ПОДКЛЮЧЕНИЕ КОШЕЛЬКА
+// 14. ПОДКЛЮЧЕНИЕ КОШЕЛЬКА
 // ======================================================
 
 async function connectWallet() {
+
+    if (aidSubmissionInProgress) {
+        return;
+    }
 
     try {
 
@@ -626,6 +983,7 @@ async function connectWallet() {
             );
 
             return;
+
         }
 
 
@@ -638,11 +996,12 @@ async function connectWallet() {
             provider = new ethers.BrowserProvider(
                 window.ethereum
             );
+
         }
 
 
         // --------------------------------------------------
-        // 2. Проверяем адреса контрактов
+        // 2. Проверяем адреса и ABI контрактов
         // --------------------------------------------------
 
         validateContractAddresses();
@@ -652,10 +1011,12 @@ async function connectWallet() {
         // 3. Запрашиваем доступ к аккаунтам
         // --------------------------------------------------
 
-        const accounts = await provider.send(
-            "eth_requestAccounts",
-            []
-        );
+        const accounts =
+            await provider.send(
+                "eth_requestAccounts",
+                []
+            );
+
 
         if (
             !accounts ||
@@ -667,6 +1028,7 @@ async function connectWallet() {
             );
 
             return;
+
         }
 
 
@@ -674,7 +1036,9 @@ async function connectWallet() {
         // 4. Проверяем правильность сети
         // --------------------------------------------------
 
-        const networkReady = await checkNetwork();
+        const networkReady =
+            await checkNetwork();
+
 
         if (!networkReady) {
             return;
@@ -685,9 +1049,9 @@ async function connectWallet() {
         // 5. Подключаем signer и загружаем роли
         // --------------------------------------------------
 
-        const ready = await setupSigner(
-            accounts[0]
-        );
+        const ready =
+            await setupSigner(accounts[0]);
+
 
         if (!ready) {
             return;
@@ -705,7 +1069,7 @@ async function connectWallet() {
         // 7. Обновляем страницу
         // --------------------------------------------------
 
-        window.location.reload();
+        reloadWalletPage();
 
     } catch (err) {
 
@@ -714,7 +1078,11 @@ async function connectWallet() {
             err
         );
 
-        if (err.code === 4001) {
+
+        if (
+            err.code === 4001 ||
+            err.code === "ACTION_REJECTED"
+        ) {
 
             alert(
                 "Вы отклонили запрос на подключение MetaMask."
@@ -726,13 +1094,16 @@ async function connectWallet() {
                 "Не удалось подключить кошелёк: " +
                 getErrorMessage(err)
             );
+
         }
+
     }
+
 }
 
 
 // ======================================================
-// НАСТРОЙКА SIGNER И ОПРЕДЕЛЕНИЕ РОЛЕЙ
+// 15. НАСТРОЙКА SIGNER И ОПРЕДЕЛЕНИЕ РОЛЕЙ
 // ======================================================
 
 async function setupSigner(accountAddress = null) {
@@ -742,6 +1113,7 @@ async function setupSigner(accountAddress = null) {
         throw new Error(
             "Провайдер Web3 не инициализирован."
         );
+
     }
 
 
@@ -749,7 +1121,9 @@ async function setupSigner(accountAddress = null) {
     // 1. Проверяем сеть
     // --------------------------------------------------
 
-    const networkReady = await checkNetwork();
+    const networkReady =
+        await checkNetwork();
+
 
     if (!networkReady) {
 
@@ -758,9 +1132,11 @@ async function setupSigner(accountAddress = null) {
         initializeContracts(provider);
 
         updateConnectButton();
+
         updateRoleBadge();
 
         return false;
+
     }
 
 
@@ -770,13 +1146,14 @@ async function setupSigner(accountAddress = null) {
 
     if (accountAddress) {
 
-        signer = await provider.getSigner(
-            accountAddress
-        );
+        signer =
+            await provider.getSigner(accountAddress);
 
     } else {
 
-        signer = await provider.getSigner();
+        signer =
+            await provider.getSigner();
+
     }
 
 
@@ -784,7 +1161,8 @@ async function setupSigner(accountAddress = null) {
     // 3. Получаем адрес пользователя
     // --------------------------------------------------
 
-    userAddress = await signer.getAddress();
+    userAddress =
+        await signer.getAddress();
 
 
     // --------------------------------------------------
@@ -792,11 +1170,14 @@ async function setupSigner(accountAddress = null) {
     // --------------------------------------------------
 
     /*
-     * RescueDAO и RescueMilestones получают signer,
-     * поскольку через них выполняются транзакции.
+     * RescueDAO, RescueMilestones и RescueBadges
+     * получают signer для выполнения транзакций.
      *
      * RescueDAOView, RescueTreasury и RescueNFT
      * используются для чтения через provider.
+     *
+     * Для RescueBadges дополнительно создаётся
+     * отдельный экземпляр с provider.
      */
 
     initializeContracts(signer);
@@ -814,9 +1195,13 @@ async function setupSigner(accountAddress = null) {
     // --------------------------------------------------
 
     userRoles = {
+
         isAdmin: false,
+
         isMember: false,
+
         isValidator: false
+
     };
 
 
@@ -826,10 +1211,8 @@ async function setupSigner(accountAddress = null) {
 
     /*
      * Каждую роль проверяем отдельно.
-     *
-     * Если один метод отсутствует в ABI или вызывает
-     * ошибку, это не должно сбрасывать результаты
-     * остальных проверок.
+     * Ошибка одной проверки не должна отменять
+     * результаты остальных проверок.
      */
 
 
@@ -845,7 +1228,8 @@ async function setupSigner(accountAddress = null) {
             "RescueDAO"
         );
 
-        const adminAddr = await contract.admin();
+        const adminAddr =
+            await contract.admin();
 
         userRoles.isAdmin =
             adminAddr.toLowerCase() ===
@@ -859,6 +1243,7 @@ async function setupSigner(accountAddress = null) {
         );
 
         userRoles.isAdmin = false;
+
     }
 
 
@@ -874,13 +1259,11 @@ async function setupSigner(accountAddress = null) {
             "RescueDAO"
         );
 
-        const memberFlag = await contract.isMember(
-            userAddress
-        );
+        const memberFlag =
+            await contract.isMember(userAddress);
 
-        userRoles.isMember = Boolean(
-            memberFlag
-        );
+        userRoles.isMember =
+            Boolean(memberFlag);
 
     } catch (err) {
 
@@ -890,6 +1273,7 @@ async function setupSigner(accountAddress = null) {
         );
 
         userRoles.isMember = false;
+
     }
 
 
@@ -905,13 +1289,11 @@ async function setupSigner(accountAddress = null) {
             "RescueDAO"
         );
 
-        const validatorFlag = await contract.isValidator(
-            userAddress
-        );
+        const validatorFlag =
+            await contract.isValidator(userAddress);
 
-        userRoles.isValidator = Boolean(
-            validatorFlag
-        );
+        userRoles.isValidator =
+            Boolean(validatorFlag);
 
     } catch (err) {
 
@@ -921,6 +1303,7 @@ async function setupSigner(accountAddress = null) {
         );
 
         userRoles.isValidator = false;
+
     }
 
 
@@ -947,18 +1330,18 @@ async function setupSigner(accountAddress = null) {
 
 
     return true;
+
 }
 
 
 // ======================================================
-// ОБНОВЛЕНИЕ КНОПКИ ПОДКЛЮЧЕНИЯ
+// 16. ОБНОВЛЕНИЕ КНОПКИ ПОДКЛЮЧЕНИЯ
 // ======================================================
 
 function updateConnectButton() {
 
-    const btn = document.getElementById(
-        "connectBtn"
-    );
+    const btn =
+        document.getElementById("connectBtn");
 
     if (!btn) {
         return;
@@ -980,19 +1363,20 @@ function updateConnectButton() {
 
         btn.className =
             "btn btn-primary";
+
     }
+
 }
 
 
 // ======================================================
-// ОБНОВЛЕНИЕ ИНДИКАТОРА РОЛЕЙ
+// 17. ОБНОВЛЕНИЕ ИНДИКАТОРА РОЛЕЙ
 // ======================================================
 
 function updateRoleBadge() {
 
-    const badge = document.getElementById(
-        "roleBadge"
-    );
+    const badge =
+        document.getElementById("roleBadge");
 
     if (!badge) {
         return;
@@ -1038,12 +1422,14 @@ function updateRoleBadge() {
 
         badge.className =
             "badge badge-gray";
+
     }
+
 }
 
 
 // ======================================================
-// ВЫЧИСЛЕНИЕ KECCAK-256 ХЭША ФАЙЛА
+// 18. ВЫЧИСЛЕНИЕ KECCAK-256 ХЭША ФАЙЛА
 // ======================================================
 
 async function hashFileOrDefault(
@@ -1063,17 +1449,23 @@ async function hashFileOrDefault(
             fileInput.files.length > 0
         ) {
 
-            const file = fileInput.files[0];
+            const file =
+                fileInput.files[0];
 
             // Читаем содержимое файла.
-            const buffer = await file.arrayBuffer();
+
+            const buffer =
+                await file.arrayBuffer();
 
             // Вычисляем Keccak-256.
-            const hash = ethers.keccak256(
-                new Uint8Array(buffer)
-            );
+
+            const hash =
+                ethers.keccak256(
+                    new Uint8Array(buffer)
+                );
 
             return hash;
+
         }
 
 
@@ -1104,12 +1496,14 @@ async function hashFileOrDefault(
         throw new Error(
             "Не удалось прочитать файл или вычислить его хэш."
         );
+
     }
+
 }
 
 
 // ======================================================
-// СОКРАЩЕНИЕ АДРЕСОВ И ХЭШЕЙ
+// 19. СОКРАЩЕНИЕ АДРЕСОВ И ХЭШЕЙ
 // ======================================================
 
 function shortAddr(addr) {
@@ -1118,27 +1512,40 @@ function shortAddr(addr) {
         return "Не указан";
     }
 
-    const value = String(addr);
+    const value =
+        String(addr);
 
     if (value.length <= 13) {
         return value;
     }
 
-    return `${value.slice(0, 6)}...${value.slice(-4)}`;
+    return (
+        value.slice(0, 6) +
+        "..." +
+        value.slice(-4)
+    );
+
 }
 
 
 // ======================================================
-// ФОРМАТИРОВАНИЕ ОШИБОК
+// 20. ФОРМАТИРОВАНИЕ ОШИБОК
 // ======================================================
 
 function getErrorMessage(err) {
 
     return (
+
         err?.reason ||
+
         err?.shortMessage ||
+
         err?.info?.error?.message ||
+
         err?.message ||
+
         "Неизвестная ошибка"
+
     );
+
 }
